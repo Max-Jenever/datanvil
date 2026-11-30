@@ -2,6 +2,7 @@ use application::event_repository::EventRepository;
 use application::health::{KafkaHealthChecker, PostgresHealthChecker, RedisHealthChecker};
 use app_config::get_settings;
 use axum::Router;
+use infrastructure::app_metrics::AppMetrics;
 use infrastructure::batch_writer::BatchWriter;
 use infrastructure::event_repository::PostgresEventRepository;
 use infrastructure::health::{
@@ -36,12 +37,12 @@ async fn main() -> Result<(), anyhow::Error> {
     let infra = AppState::new(&settings).await?;
     info!("infrastructure initialized");
 
-    // Redis connection для дедупликации и горячих агрегатов
     let redis_conn = infra.redis_client.get_multiplexed_async_connection().await?;
     let redis_conn_hot = infra.redis_client.get_multiplexed_async_connection().await?;
 
-    let dedup = Arc::new(Mutex::new(RedisDeduplication::new(redis_conn, 86400))); // 24 часа
-    let hot_aggregates = Arc::new(Mutex::new(RedisHotAggregates::new(redis_conn_hot, 120))); // 2 минуты
+    let dedup = Arc::new(Mutex::new(RedisDeduplication::new(redis_conn, 86400)));
+    let hot_aggregates = Arc::new(Mutex::new(RedisHotAggregates::new(redis_conn_hot, 120)));
+    let metrics = Arc::new(AppMetrics::new());
 
     let kafka_producer = Arc::new(KafkaEventProducer::new(
         &settings.kafka.brokers,
@@ -55,6 +56,7 @@ async fn main() -> Result<(), anyhow::Error> {
         event_rx,
         kafka_producer.clone(),
         dedup.clone(),
+        metrics.clone(),
         500,
         100,
     );
@@ -70,6 +72,7 @@ async fn main() -> Result<(), anyhow::Error> {
         event_tx,
         event_repo: Arc::new(PostgresEventRepository::new(infra.db_pool.clone())) as Arc<dyn EventRepository>,
         hot_aggregates,
+        metrics,
     });
 
     let app: Router = router::build_router(api_state);

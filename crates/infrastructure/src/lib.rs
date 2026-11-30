@@ -4,6 +4,7 @@ pub mod health;
 pub mod kafka_producer;
 pub mod redis_dedup;
 pub mod redis_hot_aggregates;
+pub mod app_metrics;
 
 use app_config::Settings;
 use rdkafka::ClientConfig;

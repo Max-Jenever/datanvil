@@ -1,6 +1,7 @@
 use contracts::EventDto;
 use crate::kafka_producer::KafkaEventProducer;
 use crate::redis_dedup::RedisDeduplication;
+use crate::app_metrics::AppMetrics;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -11,6 +12,7 @@ pub struct BatchWriter {
     rx: mpsc::Receiver<EventDto>,
     producer: Arc<KafkaEventProducer>,
     dedup: Arc<Mutex<RedisDeduplication>>,
+    metrics: Arc<AppMetrics>,
     batch_size: usize,
     flush_interval: Duration,
 }
@@ -20,6 +22,7 @@ impl BatchWriter {
         rx: mpsc::Receiver<EventDto>,
         producer: Arc<KafkaEventProducer>,
         dedup: Arc<Mutex<RedisDeduplication>>,
+        metrics: Arc<AppMetrics>,
         batch_size: usize,
         flush_interval_ms: u64,
     ) -> Self {
@@ -27,6 +30,7 @@ impl BatchWriter {
             rx,
             producer,
             dedup,
+            metrics,
             batch_size,
             flush_interval: Duration::from_millis(flush_interval_ms),
         }
@@ -98,11 +102,14 @@ impl BatchWriter {
 
         let dropped = total - unique_events.len();
         if dropped > 0 {
+            self.metrics.inc_duplicates_dropped(dropped as u64);
             info!(total = total, dropped = dropped, kept = unique_events.len(), "Deduplication filter applied");
         }
 
         if !unique_events.is_empty() {
             let failed = self.producer.send_batch(&unique_events).await;
+            let success = unique_events.len() - failed;
+            self.metrics.inc_events_published(success as u64);
             if failed == 0 {
                 info!(batch_size = unique_events.len(), "Successfully flushed batch to Kafka");
             } else {

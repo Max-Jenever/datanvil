@@ -30,8 +30,10 @@ pub async fn create_events(
         return (StatusCode::BAD_REQUEST, "events array is empty").into_response();
     }
 
+    let event_count = events.len() as u64;
+    state.metrics.inc_events_received();
+
     for event in events {
-        // Обновляем горячий агрегат в Redis (fire-and-forget, не блокируем ответ)
         let window_start = {
             let ts = event.timestamp.timestamp();
             let window_secs = 60;

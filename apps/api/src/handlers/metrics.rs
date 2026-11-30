@@ -4,7 +4,7 @@ use axum::{
     response::IntoResponse,
     Json,
 };
-use contracts::AggregateRecord; // <-- ИСПРАВЛЕНО: импортируем из contracts
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -14,12 +14,14 @@ use crate::state::ApiState;
 pub struct MetricsQuery {
     pub service: String,
     pub metric: String,
+    pub from: Option<String>,
+    pub to: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct MetricWindow {
     pub window_start: String,
-    pub source: String, // "redis" | "postgres"
+    pub source: String,
     pub count: i64,
     pub sum: f64,
     pub min: f64,
@@ -37,11 +39,28 @@ pub async fn get_metrics(
     State(state): State<Arc<ApiState>>,
     Query(query): Query<MetricsQuery>,
 ) -> impl IntoResponse {
-    // 1. Читаем горячие агрегаты из Redis
+    // Валидация параметров from/to
+    let from_dt = query.from.as_ref().and_then(|s| {
+        DateTime::parse_from_rfc3339(s).ok().map(|dt| dt.with_timezone(&Utc))
+    });
+    let to_dt = query.to.as_ref().and_then(|s| {
+        DateTime::parse_from_rfc3339(s).ok().map(|dt| dt.with_timezone(&Utc))
+    });
+
+    // Читаем горячие агрегаты из Redis
     let hot_result = state.hot_aggregates.lock().await.get_for(&query.service, &query.metric).await;
     let hot_windows: Vec<MetricWindow> = match hot_result {
         Ok(items) => items
             .into_iter()
+            .filter(|(ts, _)| {
+                if let Some(from) = from_dt {
+                    if *ts < from { return false; }
+                }
+                if let Some(to) = to_dt {
+                    if *ts > to { return false; }
+                }
+                true
+            })
             .map(|(ts, agg)| MetricWindow {
                 window_start: ts.to_rfc3339(),
                 source: "redis".to_string(),
@@ -57,11 +76,20 @@ pub async fn get_metrics(
         }
     };
 
-    // 2. Читаем исторические агрегаты из PostgreSQL
+    // Читаем исторические агрегаты из PostgreSQL
     let pg_result = state.event_repo.get_aggregates(&query.service, &query.metric).await;
     let pg_windows: Vec<MetricWindow> = match pg_result {
         Ok(records) => records
             .into_iter()
+            .filter(|r| {
+                if let Some(from) = from_dt {
+                    if r.window_start < from { return false; }
+                }
+                if let Some(to) = to_dt {
+                    if r.window_start > to { return false; }
+                }
+                true
+            })
             .map(|r| MetricWindow {
                 window_start: r.window_start.to_rfc3339(),
                 source: "postgres".to_string(),
@@ -77,15 +105,13 @@ pub async fn get_metrics(
         }
     };
 
-    // 3. Объединяем: Redis имеет приоритет для тех же окон
+    // Объединяем: Redis имеет приоритет
     let mut combined: std::collections::HashMap<String, MetricWindow> = std::collections::HashMap::new();
 
-    // Сначала добавляем PG (как базу)
     for w in pg_windows {
         combined.insert(w.window_start.clone(), w);
     }
 
-    // Затем перезаписываем Redis-данными (они свежее)
     for w in hot_windows {
         combined.insert(w.window_start.clone(), w);
     }

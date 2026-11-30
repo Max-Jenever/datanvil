@@ -1,13 +1,15 @@
-mod aggregator;
-mod consumer;
-mod repository;
-
 use aggregator::Aggregator;
 use app_config::get_settings;
 use consumer::KafkaConsumer;
 use repository::AggregateWriter;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 use tracing::info;
+
+mod aggregator;
+mod consumer;
+mod repository;
 
 #[tokio::main]
 async fn main() -> Result<(), anyhow::Error> {
@@ -29,41 +31,37 @@ async fn main() -> Result<(), anyhow::Error> {
     );
 
     let writer = AggregateWriter::new(pool);
-
-    // Окно агрегации 60 секунд. Для тестов удобно уменьшить до 10.
     let mut aggregator = Aggregator::new(60);
+    let windows_closed = Arc::new(AtomicU64::new(0));
 
     info!("Worker started, entering consume loop");
 
     loop {
-        // 1. Читаем батч: до 1000 сообщений или 5 секунд
         let (events, tpl) = consumer.poll_batch(1000, Duration::from_secs(5)).await;
 
         if events.is_empty() {
-            // Нет новых событий — проверяем закрытие окон по времени
             let now = chrono::Utc::now();
             let closed = aggregator.close_windows(now);
             if !closed.is_empty() {
                 writer.upsert(&closed).await?;
+                windows_closed.fetch_add(closed.len() as u64, Ordering::Relaxed);
                 info!(flushed = closed.len(), "Flushed closed windows (idle tick)");
             }
             continue;
         }
 
-        // 2. Агрегируем события в памяти
         for event in &events {
             aggregator.ingest(event);
         }
 
-        // 3. Закрываем истекшие окна и пишем в PostgreSQL
         let now = chrono::Utc::now();
         let closed = aggregator.close_windows(now);
         if !closed.is_empty() {
             writer.upsert(&closed).await?;
+            windows_closed.fetch_add(closed.len() as u64, Ordering::Relaxed);
             info!(flushed = closed.len(), open = aggregator.open_window_count(), "Flushed closed windows");
         }
 
-        // 4. Ручной коммит оффсетов ТОЛЬКО после успешной обработки
         consumer.commit(&tpl).await?;
         info!(processed = events.len(), "Batch processed and committed");
     }

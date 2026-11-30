@@ -1,6 +1,7 @@
 use application::event_repository::EventRepository;
 use application::health::{KafkaHealthChecker, PostgresHealthChecker, RedisHealthChecker};
 use contracts::EventDto;
+use infrastructure::app_metrics::AppMetrics;
 use infrastructure::redis_hot_aggregates::RedisHotAggregates;
 use std::sync::Arc;
 use tokio::sync::mpsc;
@@ -13,4 +14,5 @@ pub struct ApiState {
     pub event_tx: mpsc::Sender<EventDto>,
     pub event_repo: Arc<dyn EventRepository>,
     pub hot_aggregates: Arc<Mutex<RedisHotAggregates>>,
+    pub metrics: Arc<AppMetrics>,
 }
