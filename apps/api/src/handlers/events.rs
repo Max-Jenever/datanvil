@@ -26,12 +26,19 @@ pub async fn create_events(
     State(state): State<Arc<ApiState>>,
     Json(events): Json<Vec<EventDto>>,
 ) -> impl IntoResponse {
+    // Если идёт shutdown — сразу возвращаем 503
+    if state.shutdown_token.is_cancelled() {
+        tracing::warn!("Shutdown in progress, rejecting new events");
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "server is shutting down",
+        )
+            .into_response();
+    }
+
     if events.is_empty() {
         return (StatusCode::BAD_REQUEST, "events array is empty").into_response();
     }
-
-    let event_count = events.len() as u64;
-    state.metrics.inc_events_received();
 
     for event in events {
         let window_start = {

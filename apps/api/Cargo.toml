@@ -11,6 +11,7 @@ contracts.workspace = true
 app_config.workspace = true
 telemetry.workspace = true
 
+tokio-util.workspace = true
 tokio.workspace = true
 axum.workspace = true
 tracing.workspace = true

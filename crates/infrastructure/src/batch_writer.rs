@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::sync::Mutex;
+use tokio_util::sync::CancellationToken;
 use tracing::{info, debug, warn};
 
 pub struct BatchWriter {
@@ -13,6 +14,7 @@ pub struct BatchWriter {
     producer: Arc<KafkaEventProducer>,
     dedup: Arc<Mutex<RedisDeduplication>>,
     metrics: Arc<AppMetrics>,
+    shutdown_token: CancellationToken,
     batch_size: usize,
     flush_interval: Duration,
 }
@@ -23,6 +25,7 @@ impl BatchWriter {
         producer: Arc<KafkaEventProducer>,
         dedup: Arc<Mutex<RedisDeduplication>>,
         metrics: Arc<AppMetrics>,
+        shutdown_token: CancellationToken,
         batch_size: usize,
         flush_interval_ms: u64,
     ) -> Self {
@@ -31,6 +34,7 @@ impl BatchWriter {
             producer,
             dedup,
             metrics,
+            shutdown_token,
             batch_size,
             flush_interval: Duration::from_millis(flush_interval_ms),
         }
@@ -49,6 +53,19 @@ impl BatchWriter {
 
         loop {
             tokio::select! {
+                // Сигнал shutdown
+                _ = self.shutdown_token.cancelled() => {
+                    info!("Shutdown signal received, draining remaining events from channel");
+                    // Дочитываем всё, что осталось в канале
+                    while let Ok(event) = self.rx.try_recv() {
+                        batch.push(event);
+                    }
+                    if !batch.is_empty() {
+                        info!(remaining = batch.len(), "Flushing final batch before shutdown");
+                        self.flush(&mut batch).await;
+                    }
+                    break;
+                }
                 Some(event) = self.rx.recv() => {
                     batch.push(event);
                     while batch.len() < self.batch_size {
@@ -68,6 +85,7 @@ impl BatchWriter {
                     }
                 }
                 else => {
+                    // Канал закрыт (sender dropped)
                     warn!("Channel closed, flushing remaining {} events and exiting", batch.len());
                     if !batch.is_empty() {
                         self.flush(&mut batch).await;
@@ -76,6 +94,7 @@ impl BatchWriter {
                 }
             }
         }
+        info!("BatchWriter shutdown complete");
     }
 
     async fn flush(&self, batch: &mut Vec<EventDto>) {

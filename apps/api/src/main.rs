@@ -16,8 +16,10 @@ use infrastructure::redis_hot_aggregates::RedisHotAggregates;
 use infrastructure::AppState;
 use std::sync::Arc;
 use tokio::net::TcpListener;
+use tokio::signal;
 use tokio::sync::mpsc;
 use tokio::sync::Mutex;
+use tokio_util::sync::CancellationToken;
 use tracing::info;
 
 mod handlers;
@@ -50,6 +52,9 @@ async fn main() -> Result<(), anyhow::Error> {
     ));
     info!("Kafka producer initialized");
 
+    // CancellationToken для graceful shutdown
+    let shutdown_token = CancellationToken::new();
+
     let (event_tx, event_rx) = mpsc::channel::<contracts::EventDto>(100_000);
 
     let batch_writer = BatchWriter::new(
@@ -57,10 +62,11 @@ async fn main() -> Result<(), anyhow::Error> {
         kafka_producer.clone(),
         dedup.clone(),
         metrics.clone(),
+        shutdown_token.clone(),
         500,
         100,
     );
-    tokio::spawn(async move {
+    let batch_writer_handle = tokio::spawn(async move {
         batch_writer.run().await;
     });
     info!("Batch writer started in background (Kafka + dedup mode)");
@@ -69,10 +75,11 @@ async fn main() -> Result<(), anyhow::Error> {
         pg_health: Arc::new(PgHealthChecker::new(infra.db_pool.clone())) as Arc<dyn PostgresHealthChecker>,
         redis_health: Arc::new(RedisHealthCheckerImpl::new(infra.redis_client.clone())) as Arc<dyn RedisHealthChecker>,
         kafka_health: Arc::new(KafkaHealthCheckerImpl::new(infra.kafka_producer.clone())) as Arc<dyn KafkaHealthChecker>,
-        event_tx,
+        event_tx: event_tx.clone(),
         event_repo: Arc::new(PostgresEventRepository::new(infra.db_pool.clone())) as Arc<dyn EventRepository>,
         hot_aggregates,
         metrics,
+        shutdown_token: shutdown_token.clone(),
     });
 
     let app: Router = router::build_router(api_state);
@@ -81,7 +88,43 @@ async fn main() -> Result<(), anyhow::Error> {
     let listener = TcpListener::bind(addr).await?;
     info!(%addr, "HTTP server listening");
 
-    axum::serve(listener, app).await?;
+    // Запуск HTTP сервера с graceful shutdown
+    // Запуск HTTP сервера с graceful shutdown
+    let server = axum::serve(listener, app);
+    
+    // Клонируем токен ПЕРЕД перемещением в замыкание
+    let server_shutdown_token = shutdown_token.clone();
+    let server_handle = tokio::spawn(async move {
+        server
+            .with_graceful_shutdown(shutdown_signal(server_shutdown_token))
+            .await
+            .expect("HTTP server failed");
+    });
 
+    // Ожидание SIGTERM
+    info!("Waiting for SIGTERM signal...");
+    signal::ctrl_c().await.expect("Failed to listen for Ctrl+C");
+    info!("Ctrl+C received, initiating graceful shutdown");
+
+    // Отмена токена → HTTP сервер перестаёт принимать новые запросы
+    shutdown_token.cancel();
+    // Ждём завершения HTTP сервера
+    server_handle.await?;
+    info!("HTTP server stopped");
+
+    // Закрываем sender канала → BatchWriter увидит закрытие и дочитает остаток
+    drop(event_tx);
+    info!("Event channel sender dropped, BatchWriter will drain remaining events");
+
+    // Ждём завершения BatchWriter
+    batch_writer_handle.await?;
+    info!("Batch writer finished, all events flushed to Kafka");
+
+    info!("API graceful shutdown completed");
     Ok(())
+}
+
+async fn shutdown_signal(token: CancellationToken) {
+    token.cancelled().await;
+    info!("Shutdown signal received via CancellationToken");
 }

@@ -1,15 +1,16 @@
+mod aggregator;
+mod consumer;
+mod repository;
+mod runner;
+
 use aggregator::Aggregator;
 use app_config::get_settings;
 use consumer::KafkaConsumer;
 use repository::AggregateWriter;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
-use std::time::Duration;
+use runner::ConsumerRunner;
+use tokio::signal;
+use tokio_util::sync::CancellationToken;
 use tracing::info;
-
-mod aggregator;
-mod consumer;
-mod repository;
 
 #[tokio::main]
 async fn main() -> Result<(), anyhow::Error> {
@@ -29,40 +30,32 @@ async fn main() -> Result<(), anyhow::Error> {
         &settings.kafka.topic_events,
         "aggregator-group",
     );
-
     let writer = AggregateWriter::new(pool);
-    let mut aggregator = Aggregator::new(60);
-    let windows_closed = Arc::new(AtomicU64::new(0));
+    let aggregator = Aggregator::new(60);
+    let shutdown_token = CancellationToken::new();
 
-    info!("Worker started, entering consume loop");
+    let mut runner = ConsumerRunner::new(consumer, writer, aggregator, shutdown_token.clone());
 
-    loop {
-        let (events, tpl) = consumer.poll_batch(1000, Duration::from_secs(5)).await;
+    // Слушатель Ctrl+C в отдельной задаче
+    let token_clone = shutdown_token.clone();
+    tokio::spawn(async move {
+        signal::ctrl_c().await.expect("Failed to listen for Ctrl+C");
+        info!("Ctrl+C received, initiating graceful shutdown");
+        token_clone.cancel();
+    });
 
-        if events.is_empty() {
-            let now = chrono::Utc::now();
-            let closed = aggregator.close_windows(now);
-            if !closed.is_empty() {
-                writer.upsert(&closed).await?;
-                windows_closed.fetch_add(closed.len() as u64, Ordering::Relaxed);
-                info!(flushed = closed.len(), "Flushed closed windows (idle tick)");
-            }
-            continue;
+    info!("Worker started");
+
+    // Основной цикл: либо shutdown, либо завершение consume loop
+    tokio::select! {
+        _ = runner.run() => {
+            info!("Consumer runner finished");
         }
-
-        for event in &events {
-            aggregator.ingest(event);
-        }
-
-        let now = chrono::Utc::now();
-        let closed = aggregator.close_windows(now);
-        if !closed.is_empty() {
-            writer.upsert(&closed).await?;
-            windows_closed.fetch_add(closed.len() as u64, Ordering::Relaxed);
-            info!(flushed = closed.len(), open = aggregator.open_window_count(), "Flushed closed windows");
-        }
-
-        consumer.commit(&tpl).await?;
-        info!(processed = events.len(), "Batch processed and committed");
     }
+
+    // Финальный flush — runner владеет aggregator'ом и writer'ом
+    runner.shutdown().await?;
+
+    info!("Worker graceful shutdown completed");
+    Ok(())
 }
