@@ -1,3 +1,35 @@
+//! Точка входа HTTP-сервера событий.
+//!
+//! # Жизненный цикл
+//! 1. Загрузка конфигурации из `.env` и инициализация трейсинга.
+//! 2. Создание низкоуровневой инфраструктуры ([`infrastructure::AppState`]).
+//! 3. Инициализация сервисов дедупликации и горячих агрегатов (Redis).
+//! 4. Создание буфера `mpsc::channel` с емкостью 100 000 событий (backpressure).
+//! 5. Запуск фоновой задачи [`BatchWriter`] для публикации в Kafka.
+//! 6. Сборка [`ApiState`] — графа зависимостей для HTTP-обработчиков.
+//! 7. Запуск Axum-сервера с поддержкой graceful shutdown.
+//!
+//! # Graceful Shutdown
+//!
+//! При получении сигнала `SIGINT` (Ctrl+C) или `SIGTERM` (от оркестратора):
+//!
+//! 1. Отменяется [`CancellationToken`] → HTTP-сервер перестает принимать
+//!    новые соединения, но завершает обработку in-flight запросов.
+//! 2. Ожидается завершение `server_handle`.
+//! 3. `drop(event_tx)` закрывает sender-канал → [`BatchWriter`] видит закрытие,
+//!    дочитывает остаток буфера и флешит все события в Kafka.
+//! 4. Ожидается завершение `batch_writer_handle`.
+//! 5. Процесс завершается с кодом 0.
+//!
+//! # Гарантии
+//!
+//! - **At-least-once доставка** в Kafka: события из буфера не теряются при
+//!   плановом завершении.
+//! - **Backpressure**: при переполнении канала обработчик возвращает `503`,
+//!   защищая процесс от OOM.
+//! - **Изоляция Redis-нагрузок**: дедупликация и горячие агрегаты используют
+//!   раздельные мультиплексированные соединения.
+
 use application::event_repository::EventRepository;
 use application::health::{KafkaHealthChecker, PostgresHealthChecker, RedisHealthChecker};
 use app_config::get_settings;
@@ -22,12 +54,36 @@ use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 use tracing::info;
 
+/// Модуль HTTP-обработчиков (handlers).
+///
+/// Содержит функции-обработчики для каждого маршрута:
+/// - [`handlers::events`] — прием и чтение событий (`/v1/events`).
+/// - [`handlers::health`] — health-check endpoints (`/health/*`).
+/// - [`handlers::metrics`] — бизнес-метрики в JSON (`/v1/metrics`).
+/// - [`handlers::prometheus`] — метрики в формате Prometheus (`/metrics`).
 mod handlers;
+
+/// Модуль маршрутизации.
+///
+/// Функция [`router::build_router`] собирает [`axum::Router`] из обработчиков
+/// и внедряет [`ApiState`] через `.with_state()`.
 mod router;
+
+/// Модуль состояния приложения.
+///
+/// Определяет структуру [`ApiState`] — контейнер trait-объектов,
+/// передаваемый во все HTTP-обработчики через `axum::extract::State`.
 mod state;
 
 use state::ApiState;
 
+/// # Ошибки рантайма
+///
+/// - Ошибка загрузки конфигурации (`get_settings`).
+/// - Ошибка инициализации инфраструктуры (`AppState::new`): недоступность
+///   PostgreSQL, Redis или Kafka.
+/// - Ошибка биндинга TCP-сокета.
+/// - Ошибка ожидания завершения фоновых задач.
 #[tokio::main]
 async fn main() -> Result<(), anyhow::Error> {
     dotenvy::dotenv().ok();
@@ -41,9 +97,26 @@ async fn main() -> Result<(), anyhow::Error> {
 
     let redis_conn = infra.redis_client.get_multiplexed_async_connection().await?;
     let redis_conn_hot = infra.redis_client.get_multiplexed_async_connection().await?;
-
+    
+    // Сервис дедупликации событий.
+    //
+    // Проверяет уникальность события по его `id` через Redis `SETNX`
+    // с TTL 86400 секунд (24 часа). Предотвращает повторную обработку
+    // дубликатов, поступивших от клиента или из-за retry.
     let dedup = Arc::new(Mutex::new(RedisDeduplication::new(redis_conn, 86400)));
+    
+    // Сервис "горячих" агрегатов.
+    //
+    // Хранит в Redis инкрементальные агрегаты (count, sum, min, max)
+    // по ключу `(service, metric, window_start)`. TTL = 120 секунд —
+    // достаточно для мгновенного чтения через API, пока фоновый Worker
+    // не агрегирует данные в PostgreSQL.
     let hot_aggregates = Arc::new(Mutex::new(RedisHotAggregates::new(redis_conn_hot, 120)));
+    
+    // Сборщик бизнес-метрик.
+    //
+    // Использует атомарные счетчики (внутренняя реализация), поэтому
+    // `Mutex` не требуется. Обновляется при каждом HTTP-запросе.
     let metrics = Arc::new(AppMetrics::new());
 
     let kafka_producer = Arc::new(KafkaEventProducer::new(
@@ -52,7 +125,6 @@ async fn main() -> Result<(), anyhow::Error> {
     ));
     info!("Kafka producer initialized");
 
-    // CancellationToken для graceful shutdown
     let shutdown_token = CancellationToken::new();
 
     let (event_tx, event_rx) = mpsc::channel::<contracts::EventDto>(100_000);
@@ -88,11 +160,8 @@ async fn main() -> Result<(), anyhow::Error> {
     let listener = TcpListener::bind(addr).await?;
     info!(%addr, "HTTP server listening");
 
-    // Запуск HTTP сервера с graceful shutdown
-    // Запуск HTTP сервера с graceful shutdown
     let server = axum::serve(listener, app);
     
-    // Клонируем токен ПЕРЕД перемещением в замыкание
     let server_shutdown_token = shutdown_token.clone();
     let server_handle = tokio::spawn(async move {
         server
@@ -101,22 +170,17 @@ async fn main() -> Result<(), anyhow::Error> {
             .expect("HTTP server failed");
     });
 
-    // Ожидание SIGTERM
     info!("Waiting for SIGTERM signal...");
     signal::ctrl_c().await.expect("Failed to listen for Ctrl+C");
     info!("Ctrl+C received, initiating graceful shutdown");
 
-    // Отмена токена → HTTP сервер перестаёт принимать новые запросы
     shutdown_token.cancel();
-    // Ждём завершения HTTP сервера
     server_handle.await?;
     info!("HTTP server stopped");
 
-    // Закрываем sender канала → BatchWriter увидит закрытие и дочитает остаток
     drop(event_tx);
     info!("Event channel sender dropped, BatchWriter will drain remaining events");
 
-    // Ждём завершения BatchWriter
     batch_writer_handle.await?;
     info!("Batch writer finished, all events flushed to Kafka");
 
@@ -124,6 +188,10 @@ async fn main() -> Result<(), anyhow::Error> {
     Ok(())
 }
 
+/// Future, завершающийся при отмене [`CancellationToken`].
+///
+/// Используется как аргумент `axum::Server::with_graceful_shutdown`.
+/// Axum вызовет graceful shutdown, когда этот future завершится.
 async fn shutdown_signal(token: CancellationToken) {
     token.cancelled().await;
     info!("Shutdown signal received via CancellationToken");
