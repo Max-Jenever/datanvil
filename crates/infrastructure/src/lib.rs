@@ -9,19 +9,19 @@
 //! `ApiState` — высокоуровневый контейнер с trait-объектами и сервисами
 //! для HTTP-обработчиков.
 
+pub mod app_metrics;
 pub mod batch_writer;
 pub mod event_repository;
 pub mod health;
 pub mod kafka_producer;
 pub mod redis_dedup;
 pub mod redis_hot_aggregates;
-pub mod app_metrics;
 
+use anyhow::Context;
 use app_config::Settings;
 use rdkafka::ClientConfig;
 use sqlx::postgres::PgPoolOptions;
 use std::sync::Arc;
-use anyhow::Context;
 
 /// Контейнер "сырых" инфраструктурных клиентов.
 ///

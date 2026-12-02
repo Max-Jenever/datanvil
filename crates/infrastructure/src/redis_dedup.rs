@@ -18,7 +18,7 @@ impl RedisDeduplication {
 
     pub async fn try_mark_seen(&mut self, event_id: &str) -> Result<bool, redis::RedisError> {
         let key = format!("dedup:{}", event_id);
-        
+
         let result: Option<String> = redis::cmd("SET")
             .arg(&key)
             .arg("1")

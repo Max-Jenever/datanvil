@@ -58,8 +58,7 @@ impl RedisHotAggregates {
             .await?;
 
         let mut agg = if let Some(json) = current {
-            serde_json::from_str::<HotAggregate>(&json)
-                .unwrap_or_else(|_| HotAggregate::new(value))
+            serde_json::from_str::<HotAggregate>(&json).unwrap_or_else(|_| HotAggregate::new(value))
         } else {
             HotAggregate::new(value)
         };

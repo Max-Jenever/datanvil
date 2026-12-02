@@ -97,26 +97,37 @@ fn test_api_graceful_shutdown() {
 
     let output = Command::new("curl")
         .args([
-            "-s", "-o", "/dev/null", "-w", "%{http_code}",
-            "--connect-timeout", "2",
-            "-X", "POST",
+            "-s",
+            "-o",
+            "/dev/null",
+            "-w",
+            "%{http_code}",
+            "--connect-timeout",
+            "2",
+            "-X",
+            "POST",
             "http://localhost:8080/v1/events",
-            "-H", "Content-Type: application/json",
-            "-d", r#"[{"service":"test","metric":"shutdown","value":42.0}]"#,
+            "-H",
+            "Content-Type: application/json",
+            "-d",
+            r#"[{"service":"test","metric":"shutdown","value":42.0}]"#,
         ])
         .output()
         .expect("Failed to send event");
 
     let status_code = String::from_utf8_lossy(&output.stdout);
     println!("Event response status: {}", status_code);
-    assert_eq!(status_code, "202", "API should accept events before shutdown");
+    assert_eq!(
+        status_code, "202",
+        "API should accept events before shutdown"
+    );
 
     send_sigterm(api_pid);
     println!("SIGTERM sent to API (PID: {})", api_pid);
 
     let (success, info) = wait_for_graceful_exit(&mut api_process, 15);
     println!("API shutdown result: {}", info);
-    
+
     assert!(
         is_graceful_shutdown(success, &info),
         "API should exit gracefully (code 0 or SIGTERM)"
@@ -164,7 +175,7 @@ fn test_worker_graceful_shutdown() {
 
     let (success, info) = wait_for_graceful_exit(&mut worker_process, 15);
     println!("Worker shutdown result: {}", info);
-    
+
     assert!(
         is_graceful_shutdown(success, &info),
         "Worker should exit gracefully (code 0 or SIGTERM)"

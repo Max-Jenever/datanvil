@@ -68,7 +68,10 @@ impl KafkaEventProducer {
                 "Batch send completed with errors"
             );
         } else {
-            info!(batch_size = total_to_send, "Successfully flushed batch to Kafka");
+            info!(
+                batch_size = total_to_send,
+                "Successfully flushed batch to Kafka"
+            );
         }
 
         failed_count

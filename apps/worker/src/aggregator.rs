@@ -126,7 +126,10 @@ mod tests {
         let agg = Aggregator::new(60);
         let ts = Utc.with_ymd_and_hms(2026, 10, 28, 14, 30, 45).unwrap();
         let window = agg.window_start_of(ts);
-        assert_eq!(window, Utc.with_ymd_and_hms(2026, 10, 28, 14, 30, 0).unwrap());
+        assert_eq!(
+            window,
+            Utc.with_ymd_and_hms(2026, 10, 28, 14, 30, 0).unwrap()
+        );
     }
 
     #[test]
@@ -134,9 +137,24 @@ mod tests {
         let mut agg = Aggregator::new(60);
         let base = Utc.with_ymd_and_hms(2026, 10, 28, 14, 30, 0).unwrap();
 
-        agg.ingest(&make_event("auth", "login", 100.0, base + Duration::seconds(5)));
-        agg.ingest(&make_event("auth", "login", 50.0, base + Duration::seconds(10)));
-        agg.ingest(&make_event("auth", "login", 200.0, base + Duration::seconds(20)));
+        agg.ingest(&make_event(
+            "auth",
+            "login",
+            100.0,
+            base + Duration::seconds(5),
+        ));
+        agg.ingest(&make_event(
+            "auth",
+            "login",
+            50.0,
+            base + Duration::seconds(10),
+        ));
+        agg.ingest(&make_event(
+            "auth",
+            "login",
+            200.0,
+            base + Duration::seconds(20),
+        ));
 
         let key = AggregateKey {
             service: "auth".to_string(),
@@ -154,7 +172,12 @@ mod tests {
     fn test_close_windows() {
         let mut agg = Aggregator::new(60);
         let base = Utc.with_ymd_and_hms(2026, 10, 28, 14, 30, 0).unwrap();
-        agg.ingest(&make_event("auth", "login", 100.0, base + Duration::seconds(5)));
+        agg.ingest(&make_event(
+            "auth",
+            "login",
+            100.0,
+            base + Duration::seconds(5),
+        ));
 
         // Окно 14:30 закрывается только когда now >= 14:31
         let closed = agg.close_windows(base + Duration::seconds(30));

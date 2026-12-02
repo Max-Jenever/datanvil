@@ -30,17 +30,15 @@
 //! - **Изоляция Redis-нагрузок**: дедупликация и горячие агрегаты используют
 //!   раздельные мультиплексированные соединения.
 
+use app_config::get_settings;
 use application::event_repository::EventRepository;
 use application::health::{KafkaHealthChecker, PostgresHealthChecker, RedisHealthChecker};
-use app_config::get_settings;
 use axum::Router;
 use infrastructure::app_metrics::AppMetrics;
 use infrastructure::batch_writer::BatchWriter;
 use infrastructure::event_repository::PostgresEventRepository;
 use infrastructure::health::{
-    kafka::KafkaHealthCheckerImpl,
-    postgres::PgHealthChecker,
-    redis::RedisHealthCheckerImpl,
+    kafka::KafkaHealthCheckerImpl, postgres::PgHealthChecker, redis::RedisHealthCheckerImpl,
 };
 use infrastructure::kafka_producer::KafkaEventProducer;
 use infrastructure::redis_dedup::RedisDeduplication;
@@ -95,16 +93,22 @@ async fn main() -> Result<(), anyhow::Error> {
     let infra = AppState::new(&settings).await?;
     info!("infrastructure initialized");
 
-    let redis_conn = infra.redis_client.get_multiplexed_async_connection().await?;
-    let redis_conn_hot = infra.redis_client.get_multiplexed_async_connection().await?;
-    
+    let redis_conn = infra
+        .redis_client
+        .get_multiplexed_async_connection()
+        .await?;
+    let redis_conn_hot = infra
+        .redis_client
+        .get_multiplexed_async_connection()
+        .await?;
+
     // Сервис дедупликации событий.
     //
     // Проверяет уникальность события по его `id` через Redis `SETNX`
     // с TTL 86400 секунд (24 часа). Предотвращает повторную обработку
     // дубликатов, поступивших от клиента или из-за retry.
     let dedup = Arc::new(Mutex::new(RedisDeduplication::new(redis_conn, 86400)));
-    
+
     // Сервис "горячих" агрегатов.
     //
     // Хранит в Redis инкрементальные агрегаты (count, sum, min, max)
@@ -112,7 +116,7 @@ async fn main() -> Result<(), anyhow::Error> {
     // достаточно для мгновенного чтения через API, пока фоновый Worker
     // не агрегирует данные в PostgreSQL.
     let hot_aggregates = Arc::new(Mutex::new(RedisHotAggregates::new(redis_conn_hot, 120)));
-    
+
     // Сборщик бизнес-метрик.
     //
     // Использует атомарные счетчики (внутренняя реализация), поэтому
@@ -144,11 +148,15 @@ async fn main() -> Result<(), anyhow::Error> {
     info!("Batch writer started in background (Kafka + dedup mode)");
 
     let api_state = Arc::new(ApiState {
-        pg_health: Arc::new(PgHealthChecker::new(infra.db_pool.clone())) as Arc<dyn PostgresHealthChecker>,
-        redis_health: Arc::new(RedisHealthCheckerImpl::new(infra.redis_client.clone())) as Arc<dyn RedisHealthChecker>,
-        kafka_health: Arc::new(KafkaHealthCheckerImpl::new(infra.kafka_producer.clone())) as Arc<dyn KafkaHealthChecker>,
+        pg_health: Arc::new(PgHealthChecker::new(infra.db_pool.clone()))
+            as Arc<dyn PostgresHealthChecker>,
+        redis_health: Arc::new(RedisHealthCheckerImpl::new(infra.redis_client.clone()))
+            as Arc<dyn RedisHealthChecker>,
+        kafka_health: Arc::new(KafkaHealthCheckerImpl::new(infra.kafka_producer.clone()))
+            as Arc<dyn KafkaHealthChecker>,
         event_tx: event_tx.clone(),
-        event_repo: Arc::new(PostgresEventRepository::new(infra.db_pool.clone())) as Arc<dyn EventRepository>,
+        event_repo: Arc::new(PostgresEventRepository::new(infra.db_pool.clone()))
+            as Arc<dyn EventRepository>,
         hot_aggregates,
         metrics,
         shutdown_token: shutdown_token.clone(),
@@ -161,7 +169,7 @@ async fn main() -> Result<(), anyhow::Error> {
     info!(%addr, "HTTP server listening");
 
     let server = axum::serve(listener, app);
-    
+
     let server_shutdown_token = shutdown_token.clone();
     let server_handle = tokio::spawn(async move {
         server

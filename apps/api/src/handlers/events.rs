@@ -4,11 +4,11 @@ use axum::{
     response::IntoResponse,
     Json,
 };
+use chrono::{DateTime, Utc};
 use contracts::{EventDto, EventsResponse};
 use serde::Deserialize;
 use std::sync::Arc;
 use tokio::sync::mpsc::error::TrySendError;
-use chrono::{DateTime, Utc};
 
 use crate::state::ApiState;
 
@@ -29,11 +29,7 @@ pub async fn create_events(
     // Если идёт shutdown — сразу возвращаем 503
     if state.shutdown_token.is_cancelled() {
         tracing::warn!("Shutdown in progress, rejecting new events");
-        return (
-            StatusCode::SERVICE_UNAVAILABLE,
-            "server is shutting down",
-        )
-            .into_response();
+        return (StatusCode::SERVICE_UNAVAILABLE, "server is shutting down").into_response();
     }
 
     if events.is_empty() {
@@ -53,7 +49,12 @@ pub async fn create_events(
         let metric = event.metric.clone();
         let value = event.value;
         tokio::spawn(async move {
-            if let Err(e) = hot.lock().await.update(&service, &metric, window_start, value).await {
+            if let Err(e) = hot
+                .lock()
+                .await
+                .update(&service, &metric, window_start, value)
+                .await
+            {
                 tracing::error!(error = %e, "Failed to update hot aggregate in Redis");
             }
         });

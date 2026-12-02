@@ -79,14 +79,15 @@ impl KafkaConsumer {
                             error!("Message has no payload");
                         }
                     }
-                
+
                     // Отмечаем последний обработанный оффсет на партицию.
                     // rdkafka::Offset::Offset принимает i64 (следующий ожидаемый оффсет)
                     tpl.add_partition_offset(
                         &self.topic,
                         msg.partition(),
                         rdkafka::Offset::Offset(msg.offset() + 1),
-                    ).expect("Failed to add partition offset to TPL");
+                    )
+                    .expect("Failed to add partition offset to TPL");
                 }
                 Ok(Some(Err(e))) => {
                     error!(error = %e, "Kafka stream error");
@@ -108,7 +109,8 @@ impl KafkaConsumer {
 
     /// Ручной синхронный коммит оффсетов после успешной обработки батча.
     pub async fn commit(&self, tpl: &TopicPartitionList) -> Result<(), rdkafka::error::KafkaError> {
-        self.consumer.commit(tpl, rdkafka::consumer::CommitMode::Sync)?;
+        self.consumer
+            .commit(tpl, rdkafka::consumer::CommitMode::Sync)?;
         debug!("Offsets committed");
         Ok(())
     }

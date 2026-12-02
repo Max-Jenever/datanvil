@@ -15,7 +15,6 @@ pub struct Settings {
     pub kafka: KafkaSettings,
 }
 
-
 #[derive(Debug, Deserialize, Clone)]
 pub struct DatabaseSettings {
     pub url: String,

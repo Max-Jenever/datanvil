@@ -1,13 +1,13 @@
-use contracts::EventDto;
+use crate::app_metrics::AppMetrics;
 use crate::kafka_producer::KafkaEventProducer;
 use crate::redis_dedup::RedisDeduplication;
-use crate::app_metrics::AppMetrics;
+use contracts::EventDto;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
-use tracing::{info, debug, warn};
+use tracing::{debug, info, warn};
 
 pub struct BatchWriter {
     rx: mpsc::Receiver<EventDto>,
@@ -122,7 +122,12 @@ impl BatchWriter {
         let dropped = total - unique_events.len();
         if dropped > 0 {
             self.metrics.inc_duplicates_dropped(dropped as u64);
-            info!(total = total, dropped = dropped, kept = unique_events.len(), "Deduplication filter applied");
+            info!(
+                total = total,
+                dropped = dropped,
+                kept = unique_events.len(),
+                "Deduplication filter applied"
+            );
         }
 
         if !unique_events.is_empty() {
@@ -130,7 +135,10 @@ impl BatchWriter {
             let success = unique_events.len() - failed;
             self.metrics.inc_events_published(success as u64);
             if failed == 0 {
-                info!(batch_size = unique_events.len(), "Successfully flushed batch to Kafka");
+                info!(
+                    batch_size = unique_events.len(),
+                    "Successfully flushed batch to Kafka"
+                );
             } else {
                 tracing::error!(
                     batch_size = unique_events.len(),

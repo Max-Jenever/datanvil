@@ -51,7 +51,10 @@ impl ConsumerRunner {
         if !closed.is_empty() {
             info!(windows = closed.len(), "Closing all remaining open windows");
             self.writer.upsert(&closed).await?;
-            info!(windows = closed.len(), "All remaining windows flushed to PostgreSQL");
+            info!(
+                windows = closed.len(),
+                "All remaining windows flushed to PostgreSQL"
+            );
         } else {
             info!("No open windows to close");
         }

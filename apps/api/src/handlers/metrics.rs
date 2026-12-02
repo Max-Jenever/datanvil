@@ -41,23 +41,36 @@ pub async fn get_metrics(
 ) -> impl IntoResponse {
     // Валидация параметров from/to
     let from_dt = query.from.as_ref().and_then(|s| {
-        DateTime::parse_from_rfc3339(s).ok().map(|dt| dt.with_timezone(&Utc))
+        DateTime::parse_from_rfc3339(s)
+            .ok()
+            .map(|dt| dt.with_timezone(&Utc))
     });
     let to_dt = query.to.as_ref().and_then(|s| {
-        DateTime::parse_from_rfc3339(s).ok().map(|dt| dt.with_timezone(&Utc))
+        DateTime::parse_from_rfc3339(s)
+            .ok()
+            .map(|dt| dt.with_timezone(&Utc))
     });
 
     // Читаем горячие агрегаты из Redis
-    let hot_result = state.hot_aggregates.lock().await.get_for(&query.service, &query.metric).await;
+    let hot_result = state
+        .hot_aggregates
+        .lock()
+        .await
+        .get_for(&query.service, &query.metric)
+        .await;
     let hot_windows: Vec<MetricWindow> = match hot_result {
         Ok(items) => items
             .into_iter()
             .filter(|(ts, _)| {
                 if let Some(from) = from_dt {
-                    if *ts < from { return false; }
+                    if *ts < from {
+                        return false;
+                    }
                 }
                 if let Some(to) = to_dt {
-                    if *ts > to { return false; }
+                    if *ts > to {
+                        return false;
+                    }
                 }
                 true
             })
@@ -77,16 +90,23 @@ pub async fn get_metrics(
     };
 
     // Читаем исторические агрегаты из PostgreSQL
-    let pg_result = state.event_repo.get_aggregates(&query.service, &query.metric).await;
+    let pg_result = state
+        .event_repo
+        .get_aggregates(&query.service, &query.metric)
+        .await;
     let pg_windows: Vec<MetricWindow> = match pg_result {
         Ok(records) => records
             .into_iter()
             .filter(|r| {
                 if let Some(from) = from_dt {
-                    if r.window_start < from { return false; }
+                    if r.window_start < from {
+                        return false;
+                    }
                 }
                 if let Some(to) = to_dt {
-                    if r.window_start > to { return false; }
+                    if r.window_start > to {
+                        return false;
+                    }
                 }
                 true
             })
@@ -106,7 +126,8 @@ pub async fn get_metrics(
     };
 
     // Объединяем: Redis имеет приоритет
-    let mut combined: std::collections::HashMap<String, MetricWindow> = std::collections::HashMap::new();
+    let mut combined: std::collections::HashMap<String, MetricWindow> =
+        std::collections::HashMap::new();
 
     for w in pg_windows {
         combined.insert(w.window_start.clone(), w);

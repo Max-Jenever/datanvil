@@ -39,7 +39,8 @@ impl AppMetrics {
 
     pub fn record_http_request(&self, duration_us: u64) {
         self.http_request_count.fetch_add(1, Ordering::Relaxed);
-        self.http_request_duration_us.fetch_add(duration_us, Ordering::Relaxed);
+        self.http_request_duration_us
+            .fetch_add(duration_us, Ordering::Relaxed);
     }
 
     pub fn get_channel_size(&self, current_size: usize) -> u64 {
@@ -48,8 +49,8 @@ impl AppMetrics {
 
     pub fn to_prometheus(&self, channel_size: usize) -> String {
         let avg_duration = if self.http_request_count.load(Ordering::Relaxed) > 0 {
-            self.http_request_duration_us.load(Ordering::Relaxed) as f64 
-                / self.http_request_count.load(Ordering::Relaxed) as f64 
+            self.http_request_duration_us.load(Ordering::Relaxed) as f64
+                / self.http_request_count.load(Ordering::Relaxed) as f64
                 / 1_000_000.0
         } else {
             0.0

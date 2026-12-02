@@ -14,5 +14,9 @@ pub enum EventRepositoryError {
 pub trait EventRepository: Send + Sync {
     async fn insert_events(&self, events: &[EventDto]) -> Result<(), EventRepositoryError>;
     async fn get_latest_events(&self, limit: i64) -> Result<Vec<EventDto>, EventRepositoryError>;
-    async fn get_aggregates(&self, service: &str, metric: &str) -> Result<Vec<AggregateRecord>, EventRepositoryError>;
+    async fn get_aggregates(
+        &self,
+        service: &str,
+        metric: &str,
+    ) -> Result<Vec<AggregateRecord>, EventRepositoryError>;
 }

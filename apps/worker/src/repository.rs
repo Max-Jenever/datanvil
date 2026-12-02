@@ -11,7 +11,10 @@ impl AggregateWriter {
     }
 
     /// Пакетный upsert закрытых окон.
-    pub async fn upsert(&self, records: &[(AggregateKey, AggregateState)]) -> Result<(), sqlx::Error> {
+    pub async fn upsert(
+        &self,
+        records: &[(AggregateKey, AggregateState)],
+    ) -> Result<(), sqlx::Error> {
         if records.is_empty() {
             return Ok(());
         }
@@ -27,7 +30,13 @@ impl AggregateWriter {
             let base = i * 8 + 1;
             query_str.push_str(&format!(
                 "(${base}, ${}, ${}, ${}, ${}, ${}, ${}, ${})",
-                base + 1, base + 2, base + 3, base + 4, base + 5, base + 6, base + 7
+                base + 1,
+                base + 2,
+                base + 3,
+                base + 4,
+                base + 5,
+                base + 6,
+                base + 7
             ));
         }
 
@@ -80,7 +89,10 @@ mod tests {
             max: 150.0,
         };
 
-        writer.upsert(&[(key.clone(), state.clone())]).await.unwrap();
+        writer
+            .upsert(&[(key.clone(), state.clone())])
+            .await
+            .unwrap();
 
         let row: (i64, f64, f64, f64) = sqlx::query_as(
             "SELECT count, sum, min, max FROM aggregates WHERE service = $1 AND metric = $2 AND window_start = $3",

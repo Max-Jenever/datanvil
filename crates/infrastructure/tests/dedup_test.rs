@@ -1,6 +1,6 @@
 use infrastructure::redis_dedup::RedisDeduplication;
-use redis::Client;
 use redis::AsyncCommands;
+use redis::Client;
 
 // Вспомогательная функция для очистки ключа перед тестом
 async fn cleanup_key(client: &Client, key: &str) {
@@ -15,7 +15,10 @@ async fn cleanup_key(client: &Client, key: &str) {
 #[tokio::test]
 async fn test_deduplication_new_event_accepted() {
     let client = Client::open("redis://localhost:6379").expect("Redis not available");
-    let conn = client.get_multiplexed_async_connection().await.expect("Failed to connect");
+    let conn = client
+        .get_multiplexed_async_connection()
+        .await
+        .expect("Failed to connect");
     let mut dedup = RedisDeduplication::new(conn, 86400);
 
     let event_id = "dedup-test-new-1";
@@ -33,7 +36,10 @@ async fn test_deduplication_new_event_accepted() {
 #[tokio::test]
 async fn test_deduplication_duplicate_rejected() {
     let client = Client::open("redis://localhost:6379").expect("Redis not available");
-    let conn = client.get_multiplexed_async_connection().await.expect("Failed to connect");
+    let conn = client
+        .get_multiplexed_async_connection()
+        .await
+        .expect("Failed to connect");
     let mut dedup = RedisDeduplication::new(conn, 86400);
 
     let event_id = "dedup-test-dup-1";
@@ -59,7 +65,10 @@ async fn test_deduplication_duplicate_rejected() {
 #[tokio::test]
 async fn test_deduplication_different_events_independent() {
     let client = Client::open("redis://localhost:6379").expect("Redis not available");
-    let conn = client.get_multiplexed_async_connection().await.expect("Failed to connect");
+    let conn = client
+        .get_multiplexed_async_connection()
+        .await
+        .expect("Failed to connect");
     let mut dedup = RedisDeduplication::new(conn, 86400);
 
     let key_a = "dedup:evt-a";

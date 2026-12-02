@@ -1,15 +1,9 @@
-use axum::{
-    extract::State,
-    http::StatusCode,
-    response::IntoResponse,
-};
+use axum::{extract::State, http::StatusCode, response::IntoResponse};
 use std::sync::Arc;
 
 use crate::state::ApiState;
 
-pub async fn prometheus_metrics(
-    State(state): State<Arc<ApiState>>,
-) -> impl IntoResponse {
+pub async fn prometheus_metrics(State(state): State<Arc<ApiState>>) -> impl IntoResponse {
     let channel_size = state.event_tx.capacity();
     let metrics_text = state.metrics.to_prometheus(channel_size);
 
