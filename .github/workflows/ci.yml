@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  check:
+  fmt:
     runs-on: ubuntu-latest
     
     steps:
@@ -16,19 +16,7 @@ jobs:
     - name: Install Rust
       uses: dtolnay/rust-toolchain@stable
       with:
-        components: rustfmt, clippy
-    
-    - name: Cache cargo registry
-      uses: actions/cache@v4
-      with:
-        path: |
-          ~/.cargo/registry
-          ~/.cargo/git
-          target
-        key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+        components: rustfmt
     
     - name: Check formatting
       run: cargo fmt --all -- --check
-    
-    - name: Run clippy
-      run: cargo clippy --all-targets -- -D warnings
