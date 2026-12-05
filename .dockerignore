@@ -1,0 +1,15 @@
+# Исключаем папку с артефактами сборки Rust
+target/
+
+# Исключаем системные файлы и IDE
+.git
+.gitignore
+.vscode
+.idea
+*.swp
+*.swo
+
+# Исключаем файлы Docker, чтобы не копировать их внутрь (опционально, но полезно)
+Dockerfile*
+docker-compose*.yml
+README.md

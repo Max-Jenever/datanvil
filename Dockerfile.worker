@@ -1,0 +1,59 @@
+# ==========================================
+# Этап 1: Сборка (Builder)
+# ==========================================
+FROM rust:bookworm AS builder
+
+RUN apt-get update && apt-get install -y \
+    pkg-config \
+    libssl-dev \
+    zlib1g-dev \
+    libsasl2-dev \
+    cmake \
+    make \
+    g++ \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY Cargo.toml Cargo.lock ./
+COPY .cargo ./ .cargo/
+COPY crates ./crates/
+COPY apps/api ./apps/api/
+COPY apps/worker ./apps/worker/
+
+# Копирование сгенерированного офлайн-кэша в образ
+COPY .sqlx ./.sqlx
+
+# Включение офлайн-режима для sqlx
+ENV SQLX_OFFLINE=true
+ENV SQLX_OFFLINE_DIR=/app/.sqlx
+
+RUN cargo fetch
+
+RUN cargo build --release --bin worker
+
+# ==========================================
+# Этап 2: Рантайм (Runtime)
+# ==========================================
+FROM debian:bookworm-slim AS runtime
+
+RUN apt-get update && apt-get install -y \
+    librdkafka1 \
+    libssl3 \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN useradd -m -u 1000 -U datanvil
+
+WORKDIR /app
+
+COPY --from=builder /app/target/release/worker /app/worker
+
+RUN chown -R datanvil:datanvil /app
+
+USER datanvil
+
+ENV RUST_LOG=info
+ENV APP_ENV=production
+
+CMD ["./worker"]

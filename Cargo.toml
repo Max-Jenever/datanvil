@@ -37,7 +37,7 @@ sqlx = { version = "0.8", features = [
   "migrate",
 ] }
 redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] }
-rdkafka = { version = "0.36", features = ["dynamic-linking", "ssl"] }
+rdkafka = { version = "0.36", features = ["ssl"] }
 
 # API и контракты
 axum = "0.7"
