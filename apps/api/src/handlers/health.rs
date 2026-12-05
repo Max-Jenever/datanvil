@@ -12,7 +12,6 @@
 //! - `200 OK` — подсистема доступна.
 //! - `503 Service Unavailable` — подсистема недоступна или деградирована.
 
-
 use application::health::{HealthStatus, Status};
 use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
 use serde::Serialize;

@@ -66,7 +66,6 @@ pub struct MetricsQuery {
 /// - `"postgres"` — исторический агрегат, записанный Worker'ом.
 #[derive(Debug, Serialize)]
 pub struct MetricWindow {
-
     /// Начало окна в формате RFC3339 (например, `2026-12-03T10:30:00Z`).
     pub window_start: String,
 

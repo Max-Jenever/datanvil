@@ -69,7 +69,6 @@ use crate::state::ApiState;
 /// - `event_channel_capacity_remaining < 10000` — критическая перегрузка.
 /// - `rate(events_processed_total[5m]) == 0` — остановка обработки событий.
 pub async fn prometheus_metrics(State(state): State<Arc<ApiState>>) -> impl IntoResponse {
-
     // Получение mpsc канала (сколько событий ещё можно принять до переполнения).
     // Максимум = 100 000 (задано в main.rs).
     let channel_size = state.event_tx.capacity();
