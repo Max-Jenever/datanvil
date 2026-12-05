@@ -83,7 +83,7 @@ impl Aggregator {
         let mut closed = Vec::new();
         let mut to_remove = Vec::new();
 
-        for (key, _) in &self.open_windows {
+        for key in self.open_windows.keys() {
             let window_end = key.window_start + self.window_size;
             if window_end <= now {
                 to_remove.push(key.clone());
