@@ -54,27 +54,27 @@ services:
       KAFKA_BROKER_ID: 1
       KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
-      # PLAINTEXT_HOST://localhost:9092 критически важен для подключения Rust-приложения с хост-машины
       KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+
   api:
     build:
       context: .
       dockerfile: Dockerfile.api
-    container_name: datanvil-api
+    # container_name удален для поддержки масштабирования
     restart: always
-    ports:
-      - "8080:8080" # Убедитесь, что порт совпадает с тем, что слушает ваше приложение
+    expose:
+      - "8080" # Порт доступен только внутри Docker-сети
     environment:
       - DATABASE__URL=postgres://datanvil:datanvil@postgres:5432/datanvil
       - DATABASE__MAX_CONNECTIONS=10
       - REDIS__URL=redis://redis:6379
       - REDIS__POOL_SIZE=10
       - KAFKA__BROKERS=kafka:29092
-      - KAFKA__CONSUMER_GROUP=datanvil-worker-group
+      - KAFKA__CONSUMER_GROUP=datanvil-api-group
       - KAFKA__TOPIC_EVENTS=datanvil-events
     depends_on:
       postgres:
@@ -88,7 +88,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.worker
-    container_name: datanvil-worker
+    # container_name удален для поддержки масштабирования
     restart: always
     environment:
       - DATABASE__URL=postgres://datanvil:datanvil@postgres:5432/datanvil
@@ -107,8 +107,17 @@ services:
       kafka:
         condition: service_started
 
+  nginx:
+    image: nginx:alpine
+    container_name: datanvil-nginx
+    restart: always
+    ports:
+      - "8081:80" # Внешний порт балансировщика
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - api
+
 volumes:
   postgres_data:
   redis_data:
-
-
