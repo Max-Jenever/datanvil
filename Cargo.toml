@@ -17,6 +17,7 @@ infrastructure = { path = "crates/infrastructure" }
 contracts = { path = "crates/contracts" }
 app_config = { path = "crates/app_config" }
 telemetry = { path = "crates/telemetry" }
+metrics = { path = "crates/metrics" }
 
 # Асинхронность и утилиты
 tokio = { version = "1.40", features = ["full"] }
@@ -48,8 +49,10 @@ prost = "0.13"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 opentelemetry = "0.24"
-metrics = "0.23"
 metrics-exporter-prometheus = "0.15"
+prometheus-client = "0.22"
+tower-layer = "0.3"
+tower-service = "0.3"
 
 # Конфигурация
 config = "0.14"

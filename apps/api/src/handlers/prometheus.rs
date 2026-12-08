@@ -68,13 +68,35 @@ use crate::state::ApiState;
 /// Рекомендуемые алерты на основе этих метрик:
 /// - `event_channel_capacity_remaining < 10000` — критическая перегрузка.
 /// - `rate(events_processed_total[5m]) == 0` — остановка обработки событий.
+
+/// Экспорт метрик в формате Prometheus
 pub async fn prometheus_metrics(State(state): State<Arc<ApiState>>) -> impl IntoResponse {
-    // Получение mpsc канала (сколько событий ещё можно принять до переполнения).
-    // Максимум = 100 000 (задано в main.rs).
+    // Обновляем gauge емкости канала
     let channel_size = state.event_tx.capacity();
-    // Генерация текста метрик в формате Prometheus.
-    // Включает бизнес-метрики и системный индикатор channel_size.
-    let metrics_text = state.metrics.to_prometheus(channel_size);
+    state.metrics.set_channel_capacity(channel_size);
+
+    // Объединяем метрики из обоих реестров
+    let mut metrics_text = state.metrics_registry.encode();
+
+    // Добавляем бизнес-метрики вручную (так как они не зарегистрированы в основном реестре)
+    metrics_text.push_str(&format!(
+        "# HELP events_received_total Total events received via HTTP\n\
+         # TYPE events_received_total counter\n\
+         events_received_total {}\n\n\
+         # HELP events_published_total Total events published to Kafka\n\
+         # TYPE events_published_total counter\n\
+         events_published_total {}\n\n\
+         # HELP duplicates_dropped_total Total duplicate events dropped\n\
+         # TYPE duplicates_dropped_total counter\n\
+         duplicates_dropped_total {}\n\n\
+         # HELP windows_closed_total Total aggregation windows closed\n\
+         # TYPE windows_closed_total counter\n\
+         windows_closed_total {}\n\n",
+        state.metrics.events_received_total.get(),
+        state.metrics.events_published_total.get(),
+        state.metrics.duplicates_dropped_total.get(),
+        state.metrics.windows_closed_total.get(),
+    ));
 
     (
         StatusCode::OK,

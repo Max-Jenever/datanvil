@@ -9,7 +9,6 @@
 //! `ApiState` — высокоуровневый контейнер с trait-объектами и сервисами
 //! для HTTP-обработчиков.
 
-pub mod app_metrics;
 pub mod batch_writer;
 pub mod event_repository;
 pub mod health;

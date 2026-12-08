@@ -1,0 +1,15 @@
+[package]
+name = "metrics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+prometheus-client = "0.22"
+tokio.workspace = true
+tracing.workspace = true
+axum.workspace = true
+serde.workspace = true
+tower-layer = "0.3"
+tower-service = "0.3"

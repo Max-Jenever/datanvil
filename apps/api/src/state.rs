@@ -11,8 +11,8 @@
 use application::event_repository::EventRepository;
 use application::health::{KafkaHealthChecker, PostgresHealthChecker, RedisHealthChecker};
 use contracts::EventDto;
-use infrastructure::app_metrics::AppMetrics;
 use infrastructure::redis_hot_aggregates::RedisHotAggregates;
+use metrics::{AppMetrics as PrometheusAppMetrics, MetricsRegistry};
 use std::sync::Arc;
 use tokio::sync::mpsc;
 use tokio::sync::Mutex;
@@ -40,9 +40,10 @@ pub struct ApiState {
     pub hot_aggregates: Arc<Mutex<RedisHotAggregates>>,
     /// Бизнес-метрики приложения (атомарные счетчики).
     /// Обновляются при каждом HTTP-запросе.
-    pub metrics: Arc<AppMetrics>,
+    pub metrics: Arc<PrometheusAppMetrics>,
     /// Токен отмены для graceful shutdown.
     /// Проверяется обработчиком `create_events` для возврата `503`
     /// во время завершения работы сервера.
     pub shutdown_token: CancellationToken,
+    pub metrics_registry: Arc<MetricsRegistry>,
 }

@@ -58,13 +58,15 @@ dependencies = [
  "domain",
  "dotenvy",
  "infrastructure",
- "metrics",
+ "metrics 0.1.0",
  "metrics-exporter-prometheus",
  "serde",
  "serde_json",
  "telemetry",
  "tokio",
  "tokio-util",
+ "tower-layer",
+ "tower-service",
  "tracing",
 ]
 
@@ -553,6 +555,12 @@ name = "dotenvy"
 version = "0.15.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1aaf95b3e5c8f23aa320147307562d361db0ae0d51242340f558153b4eb2439b"
+
+[[package]]
+name = "dtoa"
+version = "1.0.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4c3cf4824e2d5f025c7b531afcb2325364084a16806f6d47fbc1f5fbd9960590"
 
 [[package]]
 name = "dunce"
@@ -1165,6 +1173,8 @@ dependencies = [
  "contracts",
  "domain",
  "futures",
+ "metrics 0.1.0",
+ "prometheus-client",
  "rdkafka",
  "redis",
  "serde",
@@ -1338,6 +1348,19 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "metrics"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "prometheus-client",
+ "serde",
+ "tokio",
+ "tower-layer",
+ "tower-service",
+ "tracing",
+]
+
+[[package]]
+name = "metrics"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3045b4193fbdc5b5681f32f11070da9be3609f189a79f3390706d42587f46bb5"
@@ -1359,7 +1382,7 @@ dependencies = [
  "hyper-util",
  "indexmap",
  "ipnet",
- "metrics",
+ "metrics 0.23.1",
  "metrics-util",
  "quanta",
  "thiserror 1.0.69",
@@ -1376,7 +1399,7 @@ dependencies = [
  "crossbeam-epoch",
  "crossbeam-utils",
  "hashbrown 0.14.5",
- "metrics",
+ "metrics 0.23.1",
  "num_cpus",
  "quanta",
  "sketches-ddsketch",
@@ -1736,6 +1759,29 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "prometheus-client"
+version = "0.22.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "504ee9ff529add891127c4827eb481bd69dc0ebc72e9a682e187db4caa60c3ca"
+dependencies = [
+ "dtoa",
+ "itoa",
+ "parking_lot",
+ "prometheus-client-derive-encode",
+]
+
+[[package]]
+name = "prometheus-client-derive-encode"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "440f724eba9f6996b75d63681b0a92b06947f1457076d503a4d2e2c8f56442b8"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -2550,7 +2596,7 @@ dependencies = [
 name = "telemetry"
 version = "0.1.0"
 dependencies = [
- "metrics",
+ "metrics 0.1.0",
  "metrics-exporter-prometheus",
  "tracing",
  "tracing-appender",
@@ -3378,7 +3424,7 @@ dependencies = [
  "contracts",
  "dotenvy",
  "futures",
- "metrics",
+ "metrics 0.1.0",
  "metrics-exporter-prometheus",
  "rdkafka",
  "serde",

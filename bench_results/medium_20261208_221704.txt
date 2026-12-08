@@ -1,0 +1,21 @@
+Running 1m test @ http://localhost:8081
+  4 threads and 200 connections
+  Thread Stats   Avg      Stdev     Max   +/- Stdev
+    Latency    13.79ms   26.36ms   1.04s    92.26%
+    Req/Sec     6.50k     3.16k   13.34k    70.53%
+  Latency Distribution
+     50%    5.98ms
+     75%    7.42ms
+     90%   29.16ms
+     99%  117.96ms
+  1551190 requests in 1.00m, 460.14MB read
+  Non-2xx or 3xx responses: 1477718
+Requests/sec:  25838.19
+Transfer/sec:      7.66MB
+
+--- Тест завершен ---
+Всего запросов: 1551190
+Ошибки подключения: 0
+Ошибки чтения: 0
+Ошибки записи: 0
+Таймауты: 0

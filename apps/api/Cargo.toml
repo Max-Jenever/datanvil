@@ -21,6 +21,8 @@ anyhow.workspace = true
 dotenvy = "0.15"
 metrics.workspace = true
 metrics-exporter-prometheus.workspace = true
+tower-layer = "0.3"
+tower-service = "0.3"
 
 config.workspace = true
 chrono.workspace = true

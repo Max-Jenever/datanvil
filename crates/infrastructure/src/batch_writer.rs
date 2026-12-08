@@ -1,7 +1,7 @@
-use crate::app_metrics::AppMetrics;
 use crate::kafka_producer::KafkaEventProducer;
 use crate::redis_dedup::RedisDeduplication;
 use contracts::EventDto;
+use metrics::AppMetrics;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
