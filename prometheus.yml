@@ -1,0 +1,20 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: 'datanvil-api'
+    static_configs:
+      - targets: ['api:9000'] # Порт, который слушает metrics-exporter-prometheus
+
+  - job_name: 'datanvil-worker'
+    static_configs:
+      - targets: ['worker:9000']
+
+  - job_name: 'postgres'
+    static_configs:
+      - targets: ['postgres-exporter:9187'] # Если решите добавить exporter для БД
+
+  - job_name: 'redis'
+    static_configs:
+      - targets: ['redis-exporter:9121'] # Если решите добавить exporter для Redis

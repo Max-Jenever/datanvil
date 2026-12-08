@@ -68,6 +68,7 @@ services:
     restart: always
     expose:
       - "8080" # Порт доступен только внутри Docker-сети
+      - "9000"
     environment:
       - DATABASE__URL=postgres://datanvil:datanvil@postgres:5432/datanvil
       - DATABASE__MAX_CONNECTIONS=10
@@ -90,6 +91,8 @@ services:
       dockerfile: Dockerfile.worker
     # container_name удален для поддержки масштабирования
     restart: always
+    expose:
+      - "9000"
     environment:
       - DATABASE__URL=postgres://datanvil:datanvil@postgres:5432/datanvil
       - DATABASE__MAX_CONNECTIONS=10
@@ -117,7 +120,41 @@ services:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
       - api
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    container_name: datanvil-prometheus
+    restart: always
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+    depends_on:
+      - api
+      - worker
+
+  grafana:
+    image: grafana/grafana:10.4.0
+    container_name: datanvil-grafana
+    restart: always
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
 
 volumes:
   postgres_data:
   redis_data:
+  prometheus_data:
+  grafana_data:

@@ -48,6 +48,8 @@ prost = "0.13"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 opentelemetry = "0.24"
+metrics = "0.23"
+metrics-exporter-prometheus = "0.15"
 
 # Конфигурация
 config = "0.14"

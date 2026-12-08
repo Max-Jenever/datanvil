@@ -1,6 +1,8 @@
+use metrics_exporter_prometheus::PrometheusBuilder;
 use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
 pub fn init() {
+    // Инициализация логирования
     let env_filter = EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| EnvFilter::new("info,sqlx=warn,rdkafka=warn"));
 
@@ -16,4 +18,11 @@ pub fn init() {
                 .with_line_number(true),
         )
         .init();
+
+    // Инициализация экспортера метрик Prometheus
+    // По умолчанию слушает на 0.0.0.0:9000/metrics
+    let builder = PrometheusBuilder::new();
+    if let Err(e) = builder.install() {
+        eprintln!("Failed to install Prometheus exporter: {}", e);
+    }
 }

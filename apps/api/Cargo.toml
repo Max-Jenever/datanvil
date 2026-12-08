@@ -19,6 +19,8 @@ serde.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true
 dotenvy = "0.15"
+metrics.workspace = true
+metrics-exporter-prometheus.workspace = true
 
 config.workspace = true
 chrono.workspace = true
