@@ -14,7 +14,6 @@ use axum::{
 // Явное указание на внешний крейт metrics из workspace
 use ::metrics::{HttpMetricsLayer, MetricsRegistry};
 use std::sync::Arc;
-use tower_layer::Layer;
 
 use crate::handlers::{events, health, metrics as handlers_metrics, prometheus};
 use crate::state::ApiState;

@@ -91,6 +91,8 @@ services:
       dockerfile: Dockerfile.worker
     # container_name удален для поддержки масштабирования
     restart: always
+    ports:
+      - "9001:9001"
     expose:
       - "9000"
     environment:

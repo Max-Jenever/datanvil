@@ -70,6 +70,7 @@ impl KafkaConsumer {
                             Ok(event) => events.push(event),
                             Err(e) => {
                                 error!(error = %e, "Failed to deserialize event, skipping");
+                                // metrics.kafka_deserialize_errors_total.inc();  // раскомментируй, если передашь metrics
                             }
                         },
                         Some(Err(e)) => {

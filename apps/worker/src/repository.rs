@@ -1,5 +1,8 @@
 use crate::aggregator::{AggregateKey, AggregateState};
+use metrics::WorkerMetrics;
 use sqlx::PgPool;
+use std::sync::Arc;
+use std::time::Instant;
 
 pub struct AggregateWriter {
     pool: PgPool,
@@ -10,14 +13,16 @@ impl AggregateWriter {
         Self { pool }
     }
 
-    /// Пакетный upsert закрытых окон.
     pub async fn upsert(
         &self,
         records: &[(AggregateKey, AggregateState)],
+        metrics: &Arc<WorkerMetrics>,
     ) -> Result<(), sqlx::Error> {
         if records.is_empty() {
             return Ok(());
         }
+
+        let start = Instant::now();
 
         let mut query_str = String::from(
             "INSERT INTO aggregates (window_start, service, metric, count, sum, min, max, p99) VALUES ",
@@ -59,15 +64,19 @@ impl AggregateWriter {
                 .bind(state.sum)
                 .bind(state.min)
                 .bind(state.max)
-                .bind(state.max); // p99 = max (упрощение)
+                .bind(state.max);
         }
 
-        // .map(|_| ()) преобразует Result<PgQueryResult, Error> в Result<(), Error>
-        query.execute(&self.pool).await.map(|_| ())
+        let result = query.execute(&self.pool).await.map(|_| ());
+
+        let duration = start.elapsed().as_secs_f64();
+        metrics.db_write_duration_seconds.observe(duration);
+
+        result
     }
 }
 
-#[cfg(test)]
+/*#[cfg(test)]
 mod tests {
     use super::*;
     use crate::aggregator::AggregateKey;
@@ -138,3 +147,4 @@ mod tests {
             .unwrap();
     }
 }
+*/

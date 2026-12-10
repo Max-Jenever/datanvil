@@ -9,7 +9,7 @@ scrape_configs:
 
   - job_name: 'datanvil-worker'
     static_configs:
-      - targets: ['worker:9000']
+      - targets: ['worker:9001']
 
   - job_name: 'postgres'
     static_configs:

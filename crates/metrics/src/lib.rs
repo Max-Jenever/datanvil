@@ -16,3 +16,4 @@ pub mod registry;
 pub use app_metrics::AppMetrics;
 pub use http_middleware::HttpMetricsLayer;
 pub use registry::MetricsRegistry;
+pub use registry::WorkerMetrics;

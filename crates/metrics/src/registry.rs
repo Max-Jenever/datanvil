@@ -80,6 +80,107 @@ impl MetricsRegistry {
     }
 }
 
+pub struct WorkerMetrics {
+    pub kafka_messages_received_total: Counter,
+    pub kafka_deserialize_errors_total: Counter,
+    pub events_processed_total: Counter,
+    pub events_failed_total: Counter,
+    pub db_writes_total: Counter,
+    pub db_write_errors_total: Counter,
+    pub db_write_duration_seconds: Histogram,
+    pub windows_closed_total: Counter,
+    pub open_windows: Gauge,
+    pub processing_duration_seconds: Histogram,
+}
+
+impl WorkerMetrics {
+    pub fn new(registry: &mut Registry) -> Self {
+        let kafka_messages_received_total = Counter::default();
+        registry.register(
+            "kafka_messages_received_total",
+            "Total Kafka messages received",
+            kafka_messages_received_total.clone(),
+        );
+
+        let kafka_deserialize_errors_total = Counter::default();
+        registry.register(
+            "kafka_deserialize_errors_total",
+            "Total Kafka deserialization errors",
+            kafka_deserialize_errors_total.clone(),
+        );
+
+        let events_processed_total = Counter::default();
+        registry.register(
+            "events_processed_total",
+            "Total events processed by worker",
+            events_processed_total.clone(),
+        );
+
+        let events_failed_total = Counter::default();
+        registry.register(
+            "events_failed_total",
+            "Total events failed during processing",
+            events_failed_total.clone(),
+        );
+
+        let db_writes_total = Counter::default();
+        registry.register(
+            "db_writes_total",
+            "Total successful DB writes",
+            db_writes_total.clone(),
+        );
+
+        let db_write_errors_total = Counter::default();
+        registry.register(
+            "db_write_errors_total",
+            "Total DB write errors",
+            db_write_errors_total.clone(),
+        );
+
+        let db_write_duration_seconds =
+            Histogram::new((1..=12).map(|i| 0.001 * 2.0_f64.powi(i - 1)));
+        registry.register(
+            "db_write_duration_seconds",
+            "DB write duration in seconds",
+            db_write_duration_seconds.clone(),
+        );
+
+        let windows_closed_total = Counter::default();
+        registry.register(
+            "windows_closed_total",
+            "Total aggregation windows closed",
+            windows_closed_total.clone(),
+        );
+
+        let open_windows = Gauge::default();
+        registry.register(
+            "open_windows",
+            "Current number of open aggregation windows",
+            open_windows.clone(),
+        );
+        let processing_duration_seconds =
+            Histogram::new((1..=12).map(|i| 0.001 * 2.0_f64.powi(i - 1)));
+        registry.register(
+            "processing_duration_seconds",
+            "Batch processing duration in seconds",
+            processing_duration_seconds.clone(),
+        );
+
+        Self {
+            kafka_messages_received_total,
+            kafka_deserialize_errors_total,
+            events_processed_total,
+            events_failed_total,
+            db_writes_total,
+            db_write_errors_total,
+            db_write_duration_seconds,
+            windows_closed_total,
+            open_windows,
+            processing_duration_seconds,
+        }
+    }
+}
+
 impl Default for MetricsRegistry {
     fn default() -> Self {
         Self::new()

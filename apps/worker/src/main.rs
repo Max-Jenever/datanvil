@@ -6,8 +6,11 @@ mod runner;
 use aggregator::Aggregator;
 use app_config::get_settings;
 use consumer::KafkaConsumer;
+use metrics::WorkerMetrics;
+use prometheus_client::encoding::text::encode;
 use repository::AggregateWriter;
 use runner::ConsumerRunner;
+use std::sync::Arc;
 use tokio::signal;
 use tokio_util::sync::CancellationToken;
 use tracing::info;
@@ -25,6 +28,9 @@ async fn main() -> Result<(), anyhow::Error> {
         .connect(&settings.database.url)
         .await?;
 
+    let mut registry = prometheus_client::registry::Registry::default();
+    let worker_metrics = Arc::new(WorkerMetrics::new(&mut registry));
+
     let consumer = KafkaConsumer::new(
         &settings.kafka.brokers,
         &settings.kafka.topic_events,
@@ -34,9 +40,32 @@ async fn main() -> Result<(), anyhow::Error> {
     let aggregator = Aggregator::new(60);
     let shutdown_token = CancellationToken::new();
 
-    let mut runner = ConsumerRunner::new(consumer, writer, aggregator, shutdown_token.clone());
+    let mut runner = ConsumerRunner::new(
+        consumer,
+        writer,
+        aggregator,
+        shutdown_token.clone(),
+        worker_metrics.clone(),
+    );
 
-    // Слушатель Ctrl+C в отдельной задаче
+    // HTTP-сервер для метрик на порту 9000
+    let registry_arc = Arc::new(registry);
+    let registry_for_server = registry_arc.clone();
+
+    tokio::spawn(async move {
+        let app = axum::Router::new()
+            .route("/metrics", axum::routing::get(metrics_handler))
+            .with_state(registry_for_server);
+
+        let listener = tokio::net::TcpListener::bind("0.0.0.0:9001")
+            .await
+            .expect("Failed to bind metrics server");
+        info!("Metrics server listening on 0.0.0.0:9001");
+        axum::serve(listener, app)
+            .await
+            .expect("Metrics server failed");
+    });
+
     let token_clone = shutdown_token.clone();
     tokio::spawn(async move {
         signal::ctrl_c().await.expect("Failed to listen for Ctrl+C");
@@ -46,16 +75,24 @@ async fn main() -> Result<(), anyhow::Error> {
 
     info!("Worker started");
 
-    // Основной цикл: либо shutdown, либо завершение consume loop
     tokio::select! {
         _ = runner.run() => {
             info!("Consumer runner finished");
         }
     }
 
-    // Финальный flush — runner владеет aggregator'ом и writer'ом
     runner.shutdown().await?;
 
     info!("Worker graceful shutdown completed");
     Ok(())
+}
+
+async fn metrics_handler(
+    axum::extract::State(registry): axum::extract::State<
+        Arc<prometheus_client::registry::Registry>,
+    >,
+) -> impl axum::response::IntoResponse {
+    let mut buffer = String::new();
+    encode(&mut buffer, &registry).unwrap();
+    ([("content-type", "text/plain; version=0.0.4")], buffer)
 }
