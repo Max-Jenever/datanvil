@@ -67,9 +67,16 @@ where
     }
 
     fn call(&mut self, req: Request<ReqBody>) -> Self::Future {
+        let path = req.uri().path().to_string();
+
+        // Служебные эндпоинты не инструментировать
+        if path == "/metrics" || path.starts_with("/health") {
+            let future = self.inner.call(req);
+            return Box::pin(async move { future.await });
+        }
+
         let start = Instant::now();
         let method = req.method().to_string();
-        let path = req.uri().path().to_string();
 
         let requests_total = self.requests_total.clone();
         let request_duration = self.request_duration.clone();

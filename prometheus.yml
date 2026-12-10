@@ -5,7 +5,7 @@ global:
 scrape_configs:
   - job_name: 'datanvil-api'
     static_configs:
-      - targets: ['api:9000'] # Порт, который слушает metrics-exporter-prometheus
+      - targets: ['api:8080'] # Порт, который слушает metrics-exporter-prometheus
 
   - job_name: 'datanvil-worker'
     static_configs:

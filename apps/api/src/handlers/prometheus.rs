@@ -79,25 +79,32 @@ pub async fn prometheus_metrics(State(state): State<Arc<ApiState>>) -> impl Into
     let mut metrics_text = state.metrics_registry.encode();
 
     // Добавляем бизнес-метрики вручную (так как они не зарегистрированы в основном реестре)
+    // Обновляем gauge емкости канала перед экспортом
+    let channel_size = state.event_tx.capacity();
+    state.metrics.set_channel_capacity(channel_size);
+
     metrics_text.push_str(&format!(
         "# HELP events_received_total Total events received via HTTP\n\
-         # TYPE events_received_total counter\n\
-         events_received_total {}\n\n\
-         # HELP events_published_total Total events published to Kafka\n\
-         # TYPE events_published_total counter\n\
-         events_published_total {}\n\n\
-         # HELP duplicates_dropped_total Total duplicate events dropped\n\
-         # TYPE duplicates_dropped_total counter\n\
-         duplicates_dropped_total {}\n\n\
-         # HELP windows_closed_total Total aggregation windows closed\n\
-         # TYPE windows_closed_total counter\n\
-         windows_closed_total {}\n\n",
+     # TYPE events_received_total counter\n\
+     events_received_total {}\n\n\
+     # HELP events_published_total Total events published to Kafka\n\
+     # TYPE events_published_total counter\n\
+     events_published_total {}\n\n\
+     # HELP duplicates_dropped_total Total duplicate events dropped\n\
+     # TYPE duplicates_dropped_total counter\n\
+     duplicates_dropped_total {}\n\n\
+     # HELP windows_closed_total Total aggregation windows closed\n\
+     # TYPE windows_closed_total counter\n\
+     windows_closed_total {}\n\n\
+     # HELP event_channel_capacity Remaining capacity of the event channel\n\
+     # TYPE event_channel_capacity gauge\n\
+     event_channel_capacity {}\n\n",
         state.metrics.events_received_total.get(),
         state.metrics.events_published_total.get(),
         state.metrics.duplicates_dropped_total.get(),
         state.metrics.windows_closed_total.get(),
+        state.metrics.event_channel_capacity.get(),
     ));
-
     (
         StatusCode::OK,
         [("content-type", "text/plain; version=0.0.4; charset=utf-8")],
