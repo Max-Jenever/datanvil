@@ -1,0 +1,25 @@
+# docker/Dockerfile.migrate
+FROM rust:bookworm AS builder
+
+# Зависимости для сборки sqlx-cli
+RUN apt-get update && apt-get install -y \
+    libssl-dev \
+    pkg-config \
+    cmake \
+    && rm -rf /var/lib/apt/lists/*
+
+# Установка sqlx-cli с необходимыми фичами
+RUN cargo install sqlx-cli --no-default-features --features rustls,postgres
+
+WORKDIR /app
+
+# Копируем только необходимое для выполнения миграций
+COPY Cargo.toml Cargo.lock ./
+COPY .cargo/ ./.cargo/
+COPY migrations/ ./migrations/
+COPY .sqlx/ ./.sqlx/
+
+ENV SQLX_OFFLINE=true
+
+# Команда запуска миграций
+CMD ["sqlx", "migrate", "run"]

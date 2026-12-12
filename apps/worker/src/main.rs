@@ -37,7 +37,7 @@ async fn main() -> Result<(), anyhow::Error> {
         "aggregator-group",
     );
     let writer = AggregateWriter::new(pool);
-    let aggregator = Aggregator::new(60);
+    let aggregator = Aggregator::new(10);
     let shutdown_token = CancellationToken::new();
 
     let mut runner = ConsumerRunner::new(
