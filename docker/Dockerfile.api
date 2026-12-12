@@ -3,7 +3,7 @@
 # ==========================================
 FROM rust:bookworm AS builder
 
-# Установка зависимостей для компиляции rdkafka из исходного кода
+# Установка зависимостей для компиляции rdkafka и sqlx
 RUN apt-get update && apt-get install -y \
     pkg-config \
     libssl-dev \
@@ -16,15 +16,15 @@ RUN apt-get update && apt-get install -y \
 
 WORKDIR /app
 
+# Копируем манифесты для кэширования зависимостей (пути относительно корня проекта)
 COPY Cargo.toml Cargo.lock ./
-COPY .cargo ./ .cargo/
-COPY crates ./crates/
-COPY apps/api ./apps/api/
-COPY apps/worker ./apps/worker/
+COPY .cargo/ ./.cargo/
+COPY crates/ ./crates/
+COPY apps/api/ ./apps/api/
+COPY apps/worker/ ./apps/worker/
 
-COPY .sqlx ./.sqlx 
-ENV SQLX_OFFLINE_DIR=/app/.sqlx
-
+# Копируем директорию .sqlx для офлайн-режима компиляции
+COPY .sqlx/ ./.sqlx/
 ENV SQLX_OFFLINE=true
 
 RUN cargo fetch
@@ -37,9 +37,6 @@ RUN cargo build --release --bin api
 # ==========================================
 FROM debian:bookworm-slim AS runtime
 
-# librdkafka1 больше не нужен. 
-# libssl3 оставляем, так как rdkafka с флагом "ssl" может динамически линковаться с OpenSSL, 
-# если не используется feature "vendored" в крейте openssl.
 RUN apt-get update && apt-get install -y \
     libssl3 \
     ca-certificates \
@@ -55,7 +52,7 @@ RUN chown -R datanvil:datanvil /app
 
 USER datanvil
 
-EXPOSE 8080
+EXPOSE 8080 9000
 
 ENV RUST_LOG=info
 ENV APP_ENV=production

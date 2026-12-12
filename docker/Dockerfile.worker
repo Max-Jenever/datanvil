@@ -16,17 +16,13 @@ RUN apt-get update && apt-get install -y \
 WORKDIR /app
 
 COPY Cargo.toml Cargo.lock ./
-COPY .cargo ./ .cargo/
-COPY crates ./crates/
-COPY apps/api ./apps/api/
-COPY apps/worker ./apps/worker/
+COPY .cargo/ ./.cargo/
+COPY crates/ ./crates/
+COPY apps/worker/ ./apps/worker/
+COPY apps/api/ ./apps/api/
 
-# Копирование сгенерированного офлайн-кэша в образ
-COPY .sqlx ./.sqlx
-
-# Включение офлайн-режима для sqlx
+COPY .sqlx/ ./.sqlx/
 ENV SQLX_OFFLINE=true
-ENV SQLX_OFFLINE_DIR=/app/.sqlx
 
 RUN cargo fetch
 
@@ -38,7 +34,6 @@ RUN cargo build --release --bin worker
 FROM debian:bookworm-slim AS runtime
 
 RUN apt-get update && apt-get install -y \
-    librdkafka1 \
     libssl3 \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
@@ -52,6 +47,8 @@ COPY --from=builder /app/target/release/worker /app/worker
 RUN chown -R datanvil:datanvil /app
 
 USER datanvil
+
+EXPOSE 9000 9001
 
 ENV RUST_LOG=info
 ENV APP_ENV=production
