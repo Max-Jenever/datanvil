@@ -5,7 +5,7 @@
         "builtIn": 1,
         "datasource": {
           "type": "grafana",
-          "uid": "-- Grafana --"
+          "uid": "dg72a45jrzv9ca"
         },
         "enable": true,
         "hide": true,
@@ -24,7 +24,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "ag6r9gwb0x4aob"
+        "uid": "dg72a45jrzv9ca"
       },
       "fieldConfig": {
         "defaults": {
@@ -104,7 +104,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "ag6r9gwb0x4aob"
+            "uid": "dg72a45jrzv9ca"
           },
           "editorMode": "code",
           "expr": "histogram_quantile(0.99, sum(rate(processing_duration_seconds_bucket[5m])) by (le))",
@@ -120,7 +120,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "ag6r9gwb0x4aob"
+        "uid": "dg72a45jrzv9ca"
       },
       "fieldConfig": {
         "defaults": {
@@ -200,7 +200,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "ag6r9gwb0x4aob"
+            "uid": "dg72a45jrzv9ca"
           },
           "editorMode": "code",
           "expr": "rate(db_write_errors_total_total[5m])",
@@ -216,7 +216,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "ag6r9gwb0x4aob"
+        "uid": "dg72a45jrzv9ca"
       },
       "fieldConfig": {
         "defaults": {
@@ -296,7 +296,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "ag6r9gwb0x4aob"
+            "uid": "dg72a45jrzv9ca"
           },
           "editorMode": "code",
           "expr": "rate(kafka_messages_received_total_total[5m])",
@@ -312,7 +312,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "ag6r9gwb0x4aob"
+        "uid": "dg72a45jrzv9ca"
       },
       "fieldConfig": {
         "defaults": {
@@ -392,7 +392,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "ag6r9gwb0x4aob"
+            "uid": "dg72a45jrzv9ca"
           },
           "editorMode": "code",
           "expr": "rate(windows_closed_total[5m])",
@@ -408,7 +408,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "ag6r9gwb0x4aob"
+        "uid": "dg72a45jrzv9ca"
       },
       "fieldConfig": {
         "defaults": {
@@ -460,7 +460,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "ag6r9gwb0x4aob"
+            "uid": "dg72a45jrzv9ca"
           },
           "editorMode": "code",
           "expr": "open_windows",
@@ -476,7 +476,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "ag6r9gwb0x4aob"
+        "uid": "dg72a45jrzv9ca"
       },
       "fieldConfig": {
         "defaults": {
@@ -556,7 +556,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "ag6r9gwb0x4aob"
+            "uid": "dg72a45jrzv9ca"
           },
           "editorMode": "code",
           "expr": "rate(events_processed_total_total[5m])",
@@ -572,7 +572,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "ag6r9gwb0x4aob"
+        "uid": "dg72a45jrzv9ca"
       },
       "fieldConfig": {
         "defaults": {
@@ -652,7 +652,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "ag6r9gwb0x4aob"
+            "uid": "dg72a45jrzv9ca"
           },
           "editorMode": "code",
           "expr": "histogram_quantile(0.99, sum(rate(db_write_duration_seconds_bucket[5m])) by (le))",
@@ -668,7 +668,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "ag6r9gwb0x4aob"
+        "uid": "dg72a45jrzv9ca"
       },
       "fieldConfig": {
         "defaults": {
@@ -752,7 +752,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "ag6r9gwb0x4aob"
+            "uid": "dg72a45jrzv9ca"
           },
           "editorMode": "code",
           "expr": "rate(events_failed_total_total[5m])",
@@ -778,7 +778,7 @@
   "timepicker": {},
   "timezone": "browser",
   "title": "Worker",
-  "uid": "cg6vwfd0ssq9sf",
+  "uid": "dg72a45jrzv9ca",
   "version": 12,
   "weekStart": ""
 }
