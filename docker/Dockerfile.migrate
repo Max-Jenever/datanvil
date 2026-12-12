@@ -17,4 +17,4 @@ COPY .sqlx/ ./.sqlx/
 
 ENV SQLX_OFFLINE=true
 
-CMD ["sqlx", "migrate", "run"]
+CMD ["sh", "-c", "sqlx migrate run --database-url postgres://datanvil:datanvil@postgres:5432/datanvil"]

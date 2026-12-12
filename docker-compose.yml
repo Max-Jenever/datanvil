@@ -67,7 +67,7 @@ services:
       context: .
       dockerfile: docker/Dockerfile.migrate
     environment:
-      - DATABASE_URL=postgres://${POSTGRES_USER:-datanvil}:${POSTGRES_PASSWORD:-datanvil}@postgres:5432/${POSTGRES_DB:-datanvil}
+      - DATABASE__URL=postgres://datanvil:datanvil@postgres:5432/datanvil
     depends_on:
       postgres:
         condition: service_healthy
@@ -133,7 +133,7 @@ services:
     ports:
       - "8081:80"
     volumes:
-      - ./config/nginx/nginx.conf:/etc/nginx/nginx.conf:ro # Обновлен путь
+      - ./config/nginx/nginx.conf:/etc/nginx/nginx.conf # Обновлен путь
     depends_on:
       - api
 
@@ -144,7 +144,7 @@ services:
     ports:
       - "9090:9090"
     volumes:
-      - ./config/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro # Обновлен путь
+      - ./config/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml # Обновлен путь
       - prometheus_data:/prometheus
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
