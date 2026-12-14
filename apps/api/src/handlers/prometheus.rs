@@ -68,7 +68,7 @@ use crate::state::ApiState;
 /// Рекомендуемые алерты на основе этих метрик:
 /// - `event_channel_capacity_remaining < 10000` — критическая перегрузка.
 /// - `rate(events_processed_total[5m]) == 0` — остановка обработки событий.
-
+///
 /// Экспорт метрик в формате Prometheus
 pub async fn prometheus_metrics(State(state): State<Arc<ApiState>>) -> impl IntoResponse {
     // Обновляем gauge емкости канала

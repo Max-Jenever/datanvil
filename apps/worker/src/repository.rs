@@ -1,18 +1,111 @@
+//! Модуль персистентной записи агрегированных данных в PostgreSQL.
+//!
+//! Реализует слой доступа к данным для сохранения результатов агрегации
+//! из памяти воркера в реляционную базу данных. Обеспечивает эффективную
+//! пакетную запись (bulk upsert) с гарантиями идемпотентности и атомарности.
+//!
+//! # Архитектура и назначение
+//!
+//! Модуль [`AggregateWriter`] инкапсулирует логику формирования и выполнения
+//! SQL-запросов к таблице `aggregates`. Он выступает конечной точкой потока
+//! данных в системе: принимает закрытые окна агрегации от [`crate::aggregator::Aggregator`]
+//! и персистентно сохраняет их в PostgreSQL через пул соединений [`sqlx::PgPool`].
+//!
+//! # Алгоритм работы
+//!
+//! 1. **Динамическое формирование SQL**: Метод [`AggregateWriter::upsert`] строит
+//!    единый SQL-запрос `INSERT ... ON CONFLICT DO UPDATE` для всего батча записей.
+//!    Плейсхолдеры параметров (`$1`, `$2`, ...) генерируются программно на основе
+//!    количества записей, что исключает необходимость выполнения множества отдельных
+//!    запросов и снижает нагрузку на БД (round-trip overhead).
+//! 2. **Идемпотентность через `ON CONFLICT`**: При повторной вставке записи с тем же
+//!    составным ключом `(window_start, service, metric)` не создают дубликатов, а
+//!    обновляют существующие строки. Это критично для корректной работы в условиях
+//!    **at-least-once** семантики доставки: при повторной обработке сообщений из Kafka
+//!    (например, после сбоя и перезапуска воркера) агрегаты перезаписываются корректными
+//!    значениями без нарушения целостности данных.
+//! 3. **Привязка параметров**: Значения привязываются к запросу через механизм
+//!    `sqlx::query(...).bind(...)`, что обеспечивает защиту от SQL-инъекций и
+//!    корректную сериализацию типов Rust в типы PostgreSQL.
+//! 4. **Измерение производительности**: Длительность выполнения операции фиксируется
+//!    в метрике `db_write_duration_seconds` для последующего мониторинга и алертинга.
+//!
+//! # Гарантии
+//!
+//! - **Атомарность**: Все записи в рамках одного вызова `upsert` выполняются в единой
+//!   транзакции PostgreSQL. Либо все окна сохраняются, либо ни одно не сохраняется
+//!   (при сбое БД).
+//! - **Идемпотентность**: Повторная запись одного и того же агрегата не приводит к
+//!   дублированию данных благодаря `ON CONFLICT DO UPDATE`.
+//! - **Защита от пустых батчей**: Метод `upsert` выполняет ранний возврат (`early return`)
+//!   при передаче пустого вектора записей, что исключает выполнение некорректных SQL-запросов
+//!   и снижает нагрузку на БД.
+//! - **Прозрачность ошибок**: Все ошибки БД пробрасываются вызывающему коду через
+//!   [`sqlx::Error`], что позволяет [`crate::runner::ConsumerRunner`] принимать решения
+//!   о повторных попытках или логировании сбоев.
+//!
+//! # Ограничения текущей реализации
+//!
+//! - Поле `p99` в таблице `aggregates` заполняется значением `max`, так как точный
+//!   расчет 99-го перцентиля требует хранения сырых значений или использования
+//!   аппроксимирующих алгоритмов (например, t-digest), что не реализовано в текущей
+//!   версии [`crate::aggregator::AggregateState`].
+//! - Динамическая конкатенация SQL-строк требует тщательной валидации входных данных
+//!   на уровне домена (что обеспечивается типобезопасностью Rust и контрактами `EventDto`).
+
 use crate::aggregator::{AggregateKey, AggregateState};
 use metrics::WorkerMetrics;
 use sqlx::PgPool;
 use std::sync::Arc;
 use std::time::Instant;
 
+/// Репозиторий для записи агрегированных данных в PostgreSQL.
+///
+/// Инкапсулирует пул соединений с БД и предоставляет методы для выполнения
+/// пакетных операций `upsert` над таблицей `aggregates`.
 pub struct AggregateWriter {
+    /// Пул соединений PostgreSQL, используемый для выполнения запросов.
     pool: PgPool,
 }
 
 impl AggregateWriter {
+    /// Создает новый экземпляр [`AggregateWriter`].
+    ///
+    /// # Аргументы
+    /// - `pool`: Инициализированный пул соединений PostgreSQL ([`sqlx::PgPool`]).
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
 
+    /// Выполняет пакетную запись (bulk upsert) агрегатов в таблицу `aggregates`.
+    ///
+    /// Формирует единый SQL-запрос `INSERT ... ON CONFLICT DO UPDATE` для всех
+    /// переданных записей, что обеспечивает атомарность и высокую производительность.
+    ///
+    /// # Аргументы
+    /// - `records`: Срез кортежей `(AggregateKey, AggregateState)`, содержащих
+    ///   данные закрытых окон агрегации для персистентного сохранения.
+    /// - `metrics`: Разделяемый указатель на реестр метрик воркера для фиксации
+    ///   длительности операции записи.
+    ///
+    /// # Алгоритм формирования запроса
+    /// 1. При пустом `records` выполняется ранний возврат (без обращения к БД).
+    /// 2. Динамически строится строка `VALUES ($1, $2, ..., $8), ($9, $10, ..., $16), ...`
+    ///    на основе количества записей.
+    /// 3. Добавляется конструкция `ON CONFLICT (window_start, service, metric) DO UPDATE SET ...`
+    ///    для обеспечения идемпотентности.
+    /// 4. Параметры привязываются к запросу через последовательные вызовы `.bind(...)`.
+    /// 5. Запрос выполняется через `query.execute(&self.pool)`.
+    ///
+    /// # Ошибки
+    /// Возвращает [`sqlx::Error`] в случае:
+    /// - Недоступности базы данных.
+    /// - Нарушения ограничений целостности (constraints).
+    /// - Сетевых сбоев или таймаутов соединения.
+    ///
+    /// # Производительность
+    /// Длительность выполнения операции (в секундах) фиксируется в метрике
+    /// `db_write_duration_seconds` независимо от результата (успех или ошибка).
     pub async fn upsert(
         &self,
         records: &[(AggregateKey, AggregateState)],
@@ -24,6 +117,7 @@ impl AggregateWriter {
 
         let start = Instant::now();
 
+        // Формирование динамического SQL-запроса для пакетной вставки
         let mut query_str = String::from(
             "INSERT INTO aggregates (window_start, service, metric, count, sum, min, max, p99) VALUES ",
         );
@@ -45,6 +139,7 @@ impl AggregateWriter {
             ));
         }
 
+        // Конструкция ON CONFLICT обеспечивает идемпотентность при повторной доставке событий
         query_str.push_str(
             " ON CONFLICT (window_start, service, metric) DO UPDATE SET \
              count = EXCLUDED.count, \
@@ -64,6 +159,7 @@ impl AggregateWriter {
                 .bind(state.sum)
                 .bind(state.min)
                 .bind(state.max)
+                // p99 временно заполняется значением max (см. ограничения в документации модуля)
                 .bind(state.max);
         }
 
@@ -75,76 +171,3 @@ impl AggregateWriter {
         result
     }
 }
-
-/*#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::aggregator::AggregateKey;
-    use chrono::{Duration, TimeZone, Utc};
-
-    #[sqlx::test]
-    async fn test_upsert_writes_and_updates(pool: PgPool) {
-        let writer = AggregateWriter::new(pool.clone());
-        let base = Utc.with_ymd_and_hms(2026, 10, 28, 14, 30, 0).unwrap();
-        let key = AggregateKey {
-            service: "test_service".to_string(),
-            metric: "test_metric".to_string(),
-            window_start: base,
-        };
-        let state = AggregateState {
-            count: 5,
-            sum: 500.0,
-            min: 50.0,
-            max: 150.0,
-        };
-
-        writer
-            .upsert(&[(key.clone(), state.clone())])
-            .await
-            .unwrap();
-
-        let row: (i64, f64, f64, f64) = sqlx::query_as(
-            "SELECT count, sum, min, max FROM aggregates WHERE service = $1 AND metric = $2 AND window_start = $3",
-        )
-        .bind(&key.service)
-        .bind(&key.metric)
-        .bind(key.window_start)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-
-        assert_eq!(row.0, 5);
-        assert_eq!(row.1, 500.0);
-        assert_eq!(row.2, 50.0);
-        assert_eq!(row.3, 150.0);
-
-        // Повторный upsert должен обновить строку, а не создать дубликат
-        let state2 = AggregateState {
-            count: 10,
-            sum: 1000.0,
-            min: 10.0,
-            max: 300.0,
-        };
-        writer.upsert(&[(key.clone(), state2)]).await.unwrap();
-
-        let row2: (i64,) = sqlx::query_as(
-            "SELECT count FROM aggregates WHERE service = $1 AND metric = $2 AND window_start = $3",
-        )
-        .bind(&key.service)
-        .bind(&key.metric)
-        .bind(key.window_start)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-
-        assert_eq!(row2.0, 10);
-
-        // Очистка тестовых данных
-        sqlx::query("DELETE FROM aggregates WHERE service = $1")
-            .bind(&key.service)
-            .execute(&pool)
-            .await
-            .unwrap();
-    }
-}
-*/
