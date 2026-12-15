@@ -26,7 +26,7 @@ use std::sync::Arc;
 ///
 /// Создается один раз при старте приложения. Содержит:
 /// - Пул соединений PostgreSQL
-/// - Клиент Redis (не соединение — соединения создаются отдельно)
+/// - Клиент Redis
 /// - Kafka-продюсер
 pub struct AppState {
     pub db_pool: sqlx::PgPool,
