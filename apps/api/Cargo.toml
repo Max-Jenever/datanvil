@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-domain.workspace = true
+# domain.workspace = true
 application.workspace = true
 infrastructure.workspace = true
 contracts.workspace = true
@@ -16,13 +16,8 @@ tokio.workspace = true
 axum.workspace = true
 tracing.workspace = true
 serde.workspace = true
-serde_json.workspace = true
 anyhow.workspace = true
 dotenvy = "0.15"
 metrics.workspace = true
-metrics-exporter-prometheus.workspace = true
-tower-layer = "0.3"
-tower-service = "0.3"
 
-config.workspace = true
 chrono.workspace = true

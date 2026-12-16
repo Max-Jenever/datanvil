@@ -24,4 +24,3 @@ anyhow.workspace = true
 futures = "0.3"
 chrono.workspace = true
 metrics.workspace = true
-prometheus-client = "0.22"
